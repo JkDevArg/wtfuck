@@ -50,6 +50,9 @@ import com.wtfuck.app.ui.theme.*
 /** Reacciones rapidas. Seis: mas que eso ya no se elige, se busca. */
 val REACCIONES_RAPIDAS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
+/** Un mensaje solo se puede editar durante su primer dia (lo fuerza el servidor). */
+private const val VENTANA_EDICION_MS = 24L * 60 * 60 * 1000
+
 /**
  * Menu que sale al mantener pulsado un mensaje.
  *
@@ -206,7 +209,11 @@ fun HojaAccionesMensaje(
                     )
                 }
 
-                if (mensaje.esMio) {
+                // Un mensaje solo se puede editar durante su primer dia; pasado
+                // ese plazo el servidor lo rechaza, asi que ni se ofrece.
+                if (mensaje.esMio &&
+                    System.currentTimeMillis() - mensaje.creadoEn < VENTANA_EDICION_MS
+                ) {
                     Opcion("Editar", Icons.Filled.Edit, onClick = onEditar)
                 }
                 if (puedeFijar) {

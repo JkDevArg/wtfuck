@@ -833,7 +833,7 @@ function Burbuja({ m, esGrupo, resaltado, onResponder, onEditar, onReenviar }: {
             {(m.texto.trim() || m.adjunto) && (
               <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onReenviar(); }}><IcoReenv />Reenviar</button>
             )}
-            {m.esMio && !m.adjunto && (
+            {m.esMio && !m.adjunto && Date.now() - m.creadoEn < VENTANA_EDICION_MS && (
               <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onEditar(); }}><IcoEdit />Editar</button>
             )}
             {m.esMio && (
@@ -852,6 +852,9 @@ function Burbuja({ m, esGrupo, resaltado, onResponder, onEditar, onReenviar }: {
 
 /** Cuántos mensajes se muestran de entrada; subir carga otra tanda (como WhatsApp). */
 const VENTANA_MSJS = 40;
+
+/** Un mensaje solo se puede editar durante su primer día (lo fuerza el servidor). */
+const VENTANA_EDICION_MS = 24 * 60 * 60 * 1000;
 
 function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; onAtras: () => void }) {
   const [borrador, setBorrador] = useState('');

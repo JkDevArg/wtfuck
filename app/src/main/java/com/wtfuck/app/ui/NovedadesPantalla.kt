@@ -92,6 +92,13 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.5",
+            fecha = "23/11/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.MEJORA, "Editar un mensaje ahora solo se puede durante su primer día. Pasado ese plazo la opción deja de aparecer."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.4",
             fecha = "19/11/2026",
             cambios = listOf(

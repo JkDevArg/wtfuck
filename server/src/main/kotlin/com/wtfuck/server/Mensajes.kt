@@ -16,6 +16,9 @@ import java.util.UUID
  */
 object Mensajes {
 
+    /** Cuanto tiempo tras enviarlo se puede editar un mensaje: un dia. */
+    private const val VENTANA_EDICION_MS = 24L * 60 * 60 * 1000
+
     /**
      * Registra el metadato de un mensaje recien enviado.
      *
@@ -217,6 +220,9 @@ object Mensajes {
         val m = cabecera(c, mensajeId) ?: throw ErrorNegocio(404, "Ese mensaje no existe.")
         if (m.autorId != yo.usuarioId) throw ErrorNegocio(403, "Solo puedes editar tus propios mensajes.")
         if (m.retirado) throw ErrorNegocio(400, "No puedes editar un mensaje retirado.")
+        if (System.currentTimeMillis() - m.creadoEn > VENTANA_EDICION_MS) {
+            throw ErrorNegocio(400, "Solo puedes editar un mensaje durante su primer día.")
+        }
         Autz.exigir(c, yo.usuarioId, m.conversacionId, Permisos.MSG_EDITAR)
 
         c.prepareStatement("UPDATE mensaje_meta SET editado_en = now() WHERE id = ?").use { st ->
@@ -476,11 +482,13 @@ object Mensajes {
         val conversacionId: UUID,
         val autorId: UUID,
         val retirado: Boolean,
+        val creadoEn: Long,
     )
 
     private fun cabecera(c: Connection, mensajeId: UUID): Cabecera? =
         c.prepareStatement(
-            "SELECT conversacion_id, autor_id, retirado_en IS NOT NULL FROM mensaje_meta WHERE id = ?"
+            "SELECT conversacion_id, autor_id, retirado_en IS NOT NULL, " +
+                "extract(epoch FROM creado_en) * 1000 FROM mensaje_meta WHERE id = ?"
         ).use { st ->
             st.setObject(1, mensajeId)
             st.executeQuery().use { rs ->
@@ -489,6 +497,7 @@ object Mensajes {
                         it.getObject(1, UUID::class.java),
                         it.getObject(2, UUID::class.java),
                         it.getBoolean(3),
+                        it.getDouble(4).toLong(),
                     )
                 }
             }
