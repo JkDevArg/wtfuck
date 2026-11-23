@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react';
 import {
   abrirConversacion, activarAvisosCerrado, decidirSolicitud, soyElUnicoAparato, avisosConQuien, desactivarAvisosCerrado, cerrarAviso, cuandoSeToqueUnAviso, descargar, editar, enviarArchivo, enviarNotaDeVoz, enviarTexto,
   cambiarTemporales, huellasDe, identidadRevisada, motor, pedirPermisoDeAvisos, reaccionar, reenviar, retirar, salir, titulo, vincular,
@@ -669,6 +669,14 @@ const IconoLlamar = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M
 const IconoVideo = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 8-6 4 6 4V8Z" /><rect x="2" y="6" width="14" height="12" rx="2" /></svg>;
 const IconoTemporal = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4" /><path d="M12 14l3-3" /><circle cx="12" cy="14" r="8" /></svg>;
 const IconoCifrado = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4 3 6.5 7 8 4-1.5 7-4 7-8V6l-7-3z" /><path d="m9 12 2 2 4-4" /></svg>;
+const IconoBuscar = () => <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>;
+
+// Iconos del menú de acciones de un mensaje (estilo Telegram). Trazo fino; el
+// tamaño/color los pone .menu-it svg.
+const IcoResp = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 5 5v2" /></svg>;
+const IcoReenv = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9a5 5 0 0 0-5 5v2" /></svg>;
+const IcoEdit = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>;
+const IcoBorrar = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>;
 
 function Adjunto({ m }: { m: Mensaje }) {
   const { archivos } = usarMotor();
@@ -744,17 +752,28 @@ function Adjunto({ m }: { m: Mensaje }) {
   );
 }
 
-function Burbuja({ m, esGrupo, onResponder, onEditar, onReenviar }: {
-  m: Mensaje; esGrupo: boolean; onResponder: () => void; onEditar: () => void; onReenviar: () => void;
+function Burbuja({ m, esGrupo, resaltado, onResponder, onEditar, onReenviar }: {
+  m: Mensaje; esGrupo: boolean; resaltado?: boolean; onResponder: () => void; onEditar: () => void; onReenviar: () => void;
 }) {
-  const [eligiendo, setEligiendo] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const intentar = (f: () => Promise<void>) => void f().catch((x: Error) => setAviso(x.message));
+  const puedeMenu = m.estado !== 'pendiente' && m.estado !== 'fallido';
+  // Abre el menú en una posición, acotada para que no se salga de la ventana.
+  const abrirMenu = (x: number, y: number) => {
+    const ancho = 210;
+    const alto = 56 + 44 * 4; // reacciones + hasta 4 acciones, aprox.
+    setMenu({ x: Math.min(x, window.innerWidth - ancho - 8), y: Math.min(y, window.innerHeight - alto - 8) });
+  };
   if (m.retirado) {
     return <div className={`burbuja ${m.esMio ? 'mia' : 'suya'} retirada`}><span className="texto">Mensaje eliminado</span></div>;
   }
   return (
-    <div className={`burbuja ${m.esMio ? 'mia' : 'suya'}`}>
+    <div
+      id={`msj-${m.id}`}
+      className={`burbuja ${m.esMio ? 'mia' : 'suya'}${resaltado ? ' resaltado' : ''}`}
+      onContextMenu={puedeMenu ? (e) => { e.preventDefault(); abrirMenu(e.clientX, e.clientY); } : undefined}
+    >
       {esGrupo && !m.esMio && <span className="autor">@{m.autor}</span>}
       {m.cita && (
         <span className="cita"><b>@{m.cita.autor}</b><span>{m.cita.texto}</span></span>
@@ -792,25 +811,39 @@ function Burbuja({ m, esGrupo, onResponder, onEditar, onReenviar }: {
           ))}
         </span>
       )}
-      {m.estado !== 'pendiente' && m.estado !== 'fallido' && (
-        <span className="acciones-msj">
-          <button onClick={onResponder}>Responder</button>
-          <button onClick={() => setEligiendo((x) => !x)}>Reaccionar</button>
-          {(m.texto.trim() || m.adjunto) && <button onClick={onReenviar}>Reenviar</button>}
-          {m.esMio && !m.adjunto && <button onClick={onEditar}>Editar</button>}
-          {m.esMio && (
-            <button className="peligro" onClick={() => {
-              if (confirm('¿Eliminar este mensaje para todos? No se puede deshacer.')) intentar(() => retirar(m));
-            }}>Eliminar</button>
-          )}
-        </span>
+      {puedeMenu && (
+        <button
+          className="menu-btn"
+          aria-label="Acciones del mensaje"
+          onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); abrirMenu(r.left, r.bottom + 4); }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="18" r="1.6" /></svg>
+        </button>
       )}
-      {eligiendo && (
-        <span className="reacciones elegir">
-          {REACCIONES.map((e) => (
-            <button key={e} onClick={() => { setEligiendo(false); intentar(() => reaccionar(m, e)); }}>{e}</button>
-          ))}
-        </span>
+      {menu && (
+        <>
+          <div className="velo-menu" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+          <div className="menu-msj" style={{ left: menu.x, top: menu.y }} role="menu">
+            <div className="menu-reacc">
+              {REACCIONES.map((e) => (
+                <button key={e} onClick={() => { setMenu(null); intentar(() => reaccionar(m, e)); }}>{e}</button>
+              ))}
+            </div>
+            <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onResponder(); }}><IcoResp />Responder</button>
+            {(m.texto.trim() || m.adjunto) && (
+              <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onReenviar(); }}><IcoReenv />Reenviar</button>
+            )}
+            {m.esMio && !m.adjunto && (
+              <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onEditar(); }}><IcoEdit />Editar</button>
+            )}
+            {m.esMio && (
+              <button className="menu-it peligro" role="menuitem" onClick={() => {
+                setMenu(null);
+                if (confirm('¿Eliminar este mensaje para todos? No se puede deshacer.')) intentar(() => retirar(m));
+              }}><IcoBorrar />Eliminar</button>
+            )}
+          </div>
+        </>
       )}
       {aviso && <span className="motivo">{aviso}</span>}
     </div>
@@ -841,9 +874,29 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
   const [limite, setLimite] = useState(VENTANA_MSJS);
   const esGrupo = c.tipo === 'grupo';
 
+  // Buscador dentro del chat (texto de los mensajes).
+  const [buscando, setBuscando] = useState(false);
+  const [consulta, setConsulta] = useState('');
+  const [cualMatch, setCualMatch] = useState(0);
+  const campoBuscar = useRef<HTMLInputElement>(null);
+  // IDs de los mensajes (más nuevo → más viejo, como se recorre con ↑) que
+  // contienen el texto buscado. Vacío si no hay consulta.
+  const matches = useMemo(() => {
+    const q = consulta.trim().toLowerCase();
+    if (!q) return [] as string[];
+    const r: string[] = [];
+    for (let i = mensajes.length - 1; i >= 0; i--) {
+      const m = mensajes[i];
+      if (!m.retirado && m.texto && m.texto.toLowerCase().includes(q)) r.push(m.id);
+    }
+    return r;
+  }, [consulta, mensajes]);
+  const idActual = matches[cualMatch];
+
   // Solo se dibujan los últimos `limite` mensajes; los viejos no están en el DOM
   // (es lo que evita el lag en chats largos). Subir carga otra tanda.
-  const visibles = mensajes.length > limite ? mensajes.slice(mensajes.length - limite) : mensajes;
+  // Mientras se busca se dibujan todos, para poder saltar a cualquier resultado.
+  const visibles = !buscando && mensajes.length > limite ? mensajes.slice(mensajes.length - limite) : mensajes;
 
   useEffect(() => {
     fin.current?.scrollIntoView({ block: 'end' });
@@ -854,7 +907,21 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
     setEditando(null);
     setMencion(null);
     setLimite(VENTANA_MSJS);
+    setBuscando(false);
+    setConsulta('');
   }, [c.id]);
+
+  // Al cambiar la consulta, el primer resultado pasa a ser el vigente.
+  useEffect(() => { setCualMatch(0); }, [consulta]);
+
+  // Al abrir el buscador, se enfoca el campo.
+  useEffect(() => { if (buscando) campoBuscar.current?.focus(); }, [buscando]);
+
+  // Lleva a la vista el resultado vigente y lo resalta un instante.
+  useEffect(() => {
+    if (!idActual) return;
+    document.getElementById(`msj-${idActual}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [idActual]);
 
   // Al acercarse al tope, cargar una tanda más (si queda historial).
   function alScroll() {
@@ -970,11 +1037,51 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
             <IconoTemporal />
             {c.temporalesSegundos ? <span className="temporal-txt">{DuracionMensaje.texto(c.temporalesSegundos)}</span> : null}
           </button>
+          <button
+            className={`icono-cab ${buscando ? 'activo' : ''}`}
+            aria-label="Buscar en el chat" title="Buscar en el chat"
+            onClick={() => setBuscando((v) => !v)}
+          >
+            <IconoBuscar />
+          </button>
           <button className="icono-cab" aria-label="Verificar cifrado" title="Verificar cifrado" onClick={() => setVerHuellas(true)}>
             <IconoCifrado />
           </button>
         </span>
       </header>
+      {buscando && (
+        <div className="buscar-chat">
+          <IconoBuscar />
+          <input
+            ref={campoBuscar}
+            type="search"
+            placeholder="Buscar en la conversación…"
+            value={consulta}
+            onChange={(e) => setConsulta(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { setBuscando(false); setConsulta(''); }
+              else if (e.key === 'Enter' && matches.length) {
+                e.preventDefault();
+                setCualMatch((n) => (e.shiftKey ? (n - 1 + matches.length) : (n + 1)) % matches.length);
+              }
+            }}
+          />
+          <span className="cuenta">
+            {consulta.trim() ? (matches.length ? `${cualMatch + 1}/${matches.length}` : '0/0') : ''}
+          </span>
+          <button
+            className="nav" aria-label="Anterior" title="Anterior (más reciente)"
+            disabled={matches.length < 2}
+            onClick={() => setCualMatch((n) => (n - 1 + matches.length) % matches.length)}
+          >↑</button>
+          <button
+            className="nav" aria-label="Siguiente" title="Siguiente (más antiguo)"
+            disabled={matches.length < 2}
+            onClick={() => setCualMatch((n) => (n + 1) % matches.length)}
+          >↓</button>
+          <button className="nav" aria-label="Cerrar buscador" title="Cerrar" onClick={() => { setBuscando(false); setConsulta(''); }}>✕</button>
+        </div>
+      )}
       {!!c.identidadCambio?.length && (
         <div className="cambio" role="alert">
           <span>
@@ -1002,7 +1109,7 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
           return (
             <Fragment key={m.id}>
               {nuevoDia && <div className="dia-sep"><span>{diaDe(m.creadoEn)}</span></div>}
-              <Burbuja m={m} esGrupo={esGrupo}
+              <Burbuja m={m} esGrupo={esGrupo} resaltado={m.id === idActual}
                 onResponder={() => { setEditando(null); setCitado(m); caja.current?.focus(); }}
                 onEditar={() => { setCitado(null); setEditando(m); setBorrador(m.texto); caja.current?.focus(); }}
                 onReenviar={() => setReenviando(m)} />
