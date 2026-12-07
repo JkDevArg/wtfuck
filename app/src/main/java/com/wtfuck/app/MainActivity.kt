@@ -381,6 +381,7 @@ private fun Raiz(bloqueada: Boolean = false, pedido: Pedido? = null, onAtendido:
                     onMiCuenta = { nav.navigate("mi-cuenta") },
                     onPanel = { nav.navigate("panel") },
                     onNovedades = { nav.navigate("novedades") },
+                    onOpinion = { nav.navigate("opinion") },
                     onCopiaSeguridad = { nav.navigate("copia-seguridad") },
                     onBots = { nav.navigate("bots") },
                     onMiEnlace = { nav.navigate("mi-enlace") },
@@ -520,6 +521,10 @@ private fun Raiz(bloqueada: Boolean = false, pedido: Pedido? = null, onAtendido:
 
         composable("novedades") {
             NovedadesPantalla(onAtras = { nav.popBackStack() })
+        }
+
+        composable("opinion") {
+            com.wtfuck.app.ui.OpinionPantalla(onAtras = { nav.popBackStack() })
         }
 
         composable("bots") {

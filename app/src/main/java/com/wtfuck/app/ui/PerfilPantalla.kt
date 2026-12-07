@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Verified
@@ -125,6 +126,7 @@ fun PerfilPantalla(
     onMiCuenta: () -> Unit,
     onPanel: () -> Unit,
     onNovedades: () -> Unit,
+    onOpinion: () -> Unit,
     onCopiaSeguridad: () -> Unit,
     onBots: () -> Unit,
     onSeguridad: () -> Unit,
@@ -546,6 +548,14 @@ fun PerfilPantalla(
                     titulo = "Novedades",
                     detalle = "Qué cambió en cada versión",
                     onClick = onNovedades,
+                )
+                // Al lado de Novedades a propósito: "qué cambió" y "qué te
+                // gustaría que cambie" son la misma conversación.
+                FilaAjuste(
+                    icono = Icons.Filled.Feedback,
+                    titulo = "Tu opinión",
+                    detalle = "Sugerencias, errores o ideas para la app",
+                    onClick = onOpinion,
                 )
 
                 // Buscar actualización, a mano.

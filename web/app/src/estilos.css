@@ -181,6 +181,39 @@ form button[type=submit], .escribir button {
 .panel .op-perfil:hover { background: var(--superficie); }
 .panel .op-perfil.peligro { color: var(--coral); border-color: color-mix(in srgb, var(--coral) 40%, var(--borde)); }
 .op-perfil .mas { color: var(--terciario); font-size: 16px; }
+/* --- Tu opinión (buzón de sugerencias) -------------------------------- */
+.panel.opinion { text-align: left; max-height: 85vh; overflow-y: auto; }
+.panel.opinion p { margin: 0; }
+.aviso-claro {
+  background: color-mix(in srgb, var(--ambar) 10%, var(--elevada)); border: 1px solid color-mix(in srgb, var(--ambar) 45%, var(--borde));
+  border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--texto);
+}
+.tipos-opinion { display: flex; gap: 8px; flex-wrap: wrap; }
+.panel .tipos-opinion button {
+  justify-self: auto; background: transparent; color: var(--secundario); border: 1px solid var(--borde);
+  border-radius: 999px; padding: 6px 14px; font-weight: 600; cursor: pointer;
+}
+.panel .tipos-opinion button.on { color: var(--cian); border-color: var(--cian); background: color-mix(in srgb, var(--cian) 12%, transparent); }
+.panel.opinion textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 110px; font: inherit; font-size: 14px;
+  background: var(--fondo); color: var(--texto); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px;
+}
+.panel.opinion textarea:focus { outline: none; border-color: var(--cian); }
+.opinion-pie { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-top: -6px; }
+.opinion-pie .error { color: var(--coral); }
+.opinion-pie .ok { color: var(--cian); }
+.panel button.primario:disabled { opacity: .45; cursor: default; }
+.panel.opinion button.secundario { background: transparent; color: var(--secundario); border: 1px solid var(--borde); }
+.mis-opiniones { display: grid; gap: 10px; }
+.mi-opinion { background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.mi-opinion p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.mi-opinion-cab { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.estado-op { margin-left: auto; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; color: var(--secundario); background: color-mix(in srgb, var(--secundario) 14%, transparent); }
+.estado-op.cian { color: var(--cian); background: color-mix(in srgb, var(--cian) 14%, transparent); }
+.estado-op.ambar { color: var(--ambar); background: color-mix(in srgb, var(--ambar) 14%, transparent); }
+.estado-op.coral { color: var(--coral); background: color-mix(in srgb, var(--coral) 14%, transparent); }
+.respuesta-op { display: grid; gap: 2px; background: color-mix(in srgb, var(--cian) 8%, transparent); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.respuesta-op b { color: var(--cian); font-size: 11px; }
 .novedad { margin-bottom: 4px; }
 .novedad-ver { color: var(--cian); font-weight: 700; font-size: 13px; margin-bottom: 3px; }
 .novedad ul { margin: 0; padding-left: 18px; color: var(--secundario); font-size: 13px; display: grid; gap: 3px; }

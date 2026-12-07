@@ -124,6 +124,12 @@ object Limitador {
      * sos un script"— y si la hay de usabilidad, asi que gana la holgura.
      */
     val TIPO_CUENTA get() = efectiva("tipo_cuenta", Regla(20, Duration.ofHours(1)))
+
+    /**
+     * Enviar una opinion. Solo corta el doble toque y el script; el techo de
+     * verdad es [Cupos.OPINIONES_POR_DIA], en la base.
+     */
+    val ENVIAR_OPINION get() = efectiva("enviar_opinion", Regla(3, Duration.ofMinutes(5)))
     val SUBIR_ARCHIVO get() = efectiva("subir_archivo", Regla(40, Duration.ofMinutes(5)))
 
     /**
@@ -440,6 +446,10 @@ object Limitador {
             "tipo_cuenta", "Cambiar el tipo de cuenta propio",
             "Presupuesto aparte del de la ficha, para no bloquear la salida",
         ) { TIPO_CUENTA },
+        Ajustable(
+            "enviar_opinion", "Enviar opiniones (rafaga)",
+            "El techo real es el cupo diario por persona",
+        ) { ENVIAR_OPINION },
         // Los dos del registro son ajustables por el NAT: el dia que una
         // institucion anuncia la app, toda su gente se registra desde la misma
         // salida a internet, y subir el tope ese dia no puede esperar a un
@@ -624,6 +634,13 @@ object Cupos {
      * durante semanas; lo que no deja es rotarla como mecanica.
      */
     const val FICHAS_POR_DIA = 40
+
+    /**
+     * Opiniones por dia y por persona. Protege la BANDEJA, como el de las
+     * denuncias: diez al dia sobran para quien tiene algo que decir y cortan a
+     * quien quiere llenarla.
+     */
+    const val OPINIONES_POR_DIA = 10
 
     /**
      * Altas por red y por dia. **El limite que de verdad pone techo** a un

@@ -77,6 +77,13 @@
     background: transparent; color: var(--coral); border: 1px solid var(--coral);
     border-radius: 8px; padding: 7px 13px; cursor: pointer; font-size: 13px;
   }
+  /* Neutro: para acciones que no castigan (p. ej. el estado de una opinion).
+     `sec` es coral y se reserva para lo que pesa: suspender, rechazar. */
+  button.neu {
+    background: transparent; color: var(--txt); border: 1px solid var(--slate);
+    border-radius: 8px; padding: 7px 13px; cursor: pointer; font-size: 13px;
+  }
+  button.neu:hover { border-color: var(--cian); color: var(--cian); }
   button:disabled { opacity: .45; cursor: default; }
   input, select, textarea {
     background: var(--elev); color: var(--txt); border: 1px solid var(--slate);
@@ -155,6 +162,7 @@
     <button data-v="personas">Personas</button>
     <button data-v="canales">Canales</button>
     <button data-v="anuncios">Anuncios</button>
+    <button data-v="opiniones">Opiniones</button>
     <button data-v="grupos">Grupos</button>
     <button data-v="limites">Limites</button>
     <button data-v="bitacora">Bitacora</button>
@@ -271,6 +279,7 @@ async function pintar(v) {
     else if (v === 'personas') vistaPersonas(m);
     else if (v === 'canales') await vistaCanales(m);
     else if (v === 'anuncios') vistaAnuncios(m);
+    else if (v === 'opiniones') await vistaOpiniones(m);
     else if (v === 'grupos') vistaGrupos(m);
     else if (v === 'limites') await vistaLimites(m);
     else if (v === 'bitacora') vistaBitacora(m);
@@ -424,6 +433,68 @@ window.revisarCanal = async (id, aprobado) => {
       metodo: 'POST', cuerpo: { aprobado: aprobado, motivo: motivo },
     });
     pintar('canales');
+  } catch (e) { alert(e.message); }
+};
+
+// ============================================================
+//  Opiniones (buzon de sugerencias de la app)
+// ============================================================
+//
+// Lo que manda la gente desde "Tu opinion" en la app y la web. Llega en claro
+// (la pantalla se lo avisa antes de enviar) y quien la envio ve el estado y la
+// respuesta en "Mis opiniones": contestar aqui es contestarle a esa persona.
+
+const ESTADOS_OPINION = [
+  ['nueva', 'Nueva', 'cian'], ['leida', 'Leída', ''], ['planificada', 'Planificada', 'ambar'],
+  ['hecha', 'Hecha', 'cian'], ['descartada', 'Descartada', 'coral'],
+];
+const TIPOS_OPINION = { sugerencia: 'Sugerencia', error: 'Error', otro: 'Otro' };
+let FILTRO_OPINION = 'nueva';
+
+async function vistaOpiniones(m) {
+  const r = await api('/v1/panel/opiniones' + (FILTRO_OPINION ? '?estado=' + FILTRO_OPINION : ''));
+  const lista = r.opiniones || [];
+  let h = '<div class="tarjeta"><div class="fila">' +
+    '<div class="crece"><b>Opiniones</b> <span class="etq cian">' + (r.nuevas || 0) + ' nuevas</span>' +
+    '<div class="men">Llegan en claro: quien opina lo sabe antes de enviar. Lo que respondas ' +
+    'lo ve esa persona en "Mis opiniones".</div></div>' +
+    '<select id="opFiltro" style="width:auto;flex:none"><option value="">Todas</option>' +
+    ESTADOS_OPINION.map(([v, t]) =>
+      '<option value="' + v + '"' + (v === FILTRO_OPINION ? ' selected' : '') + '>' + t + '</option>').join('') +
+    '</select></div></div>';
+
+  if (!lista.length) h += '<div class="tarjeta men">Nada en esta bandeja.</div>';
+  lista.forEach((o) => {
+    const est = ESTADOS_OPINION.find(([v]) => v === o.estado) || [o.estado, o.estado, ''];
+    h += '<div class="tarjeta">' +
+      '<div class="fila"><div class="crece">' +
+      '<span class="etq ' + (o.tipo === 'error' ? 'coral' : '') + '">' + esc(TIPOS_OPINION[o.tipo] || o.tipo) + '</span> ' +
+      '<span class="etq ' + est[2] + '">' + esc(est[1]) + '</span>' +
+      '<div class="men">de @' + esc(o.autor) + ' · ' + fecha(o.creadoEn) +
+      (o.plataforma ? ' · ' + esc(o.plataforma) : '') + (o.version ? ' ' + esc(o.version) : '') +
+      (o.revisor ? ' · revisó @' + esc(o.revisor) : '') + '</div></div></div>' +
+      '<div style="white-space:pre-wrap;margin:8px 0">' + esc(o.texto) + '</div>' +
+      (o.respuesta ? '<div class="men">Respuesta: ' + esc(o.respuesta) + '</div>' : '') +
+      '<div class="fila" style="margin-top:8px;flex-wrap:wrap;gap:6px">' +
+      ESTADOS_OPINION.filter(([v]) => v !== 'nueva' && v !== o.estado).map(([v, t]) =>
+        '<button class="' + (v === 'descartada' ? 'sec' : 'neu') + '" onclick="revisarOpinion(\'' + o.id + '\',\'' + v + '\',false)">' + t + '</button>').join(' ') +
+      ' <button class="acc" onclick="revisarOpinion(\'' + o.id + '\',\'' + esc(o.estado === 'nueva' ? 'leida' : o.estado) +
+      '\',true)">Responder</button></div></div>';
+  });
+  m.innerHTML = h;
+  el('opFiltro').onchange = (e) => { FILTRO_OPINION = e.target.value; pintar('opiniones'); };
+}
+
+window.revisarOpinion = async (id, estado, conRespuesta) => {
+  const cuerpo = { estado: estado };
+  if (conRespuesta) {
+    const t = prompt('Respuesta (la ve quien la envió; vacío = borrar la respuesta):');
+    if (t === null) return;
+    cuerpo.respuesta = t;
+  }
+  try {
+    await api('/v1/panel/opiniones/' + id, { metodo: 'POST', cuerpo: cuerpo });
+    pintar('opiniones');
   } catch (e) { alert(e.message); }
 };
 

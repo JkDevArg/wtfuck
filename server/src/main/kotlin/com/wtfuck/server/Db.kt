@@ -99,6 +99,7 @@ object Db {
         59 to "/db/V59__bots.sql",
         60 to "/db/V60__delegacion_bot.sql",
         61 to "/db/V61__canal_oficial.sql",
+        62 to "/db/V62__opiniones.sql",
     )
 
     /**

@@ -18,6 +18,7 @@ import { iniciarLlamada } from './datos/llamadas';
 import { PanelGifs } from './Gifs';
 import { PanelStickers } from './Stickers';
 import { Social } from './Social';
+import { Opinion } from './Opinion';
 
 const usarMotor = () => useSyncExternalStore(motor.suscribir, motor.instantanea);
 
@@ -190,6 +191,7 @@ function Principal() {
   const [tab, setTab] = useState<'todos' | 'noleidos' | 'grupos'>('todos');
   const [verPerfil, setVerPerfil] = useState(false);
   const [verNovedades, setVerNovedades] = useState(false);
+  const [verOpinion, setVerOpinion] = useState(false);
   const [verSocial, setVerSocial] = useState(false);
   const solicitudes = e.conversaciones.filter((c) => c.esSolicitud);
   // Filtro del buscador: por nombre del chat o por el último mensaje. Vacío = todo.
@@ -296,9 +298,11 @@ function Principal() {
           onCerrar={() => setVerPerfil(false)}
           onDesvincular={() => { setVerPerfil(false); void desvincular(); }}
           onNovedades={() => { setVerPerfil(false); setVerNovedades(true); }}
+          onOpinion={() => { setVerPerfil(false); setVerOpinion(true); }}
         />
       )}
       {verNovedades && <Novedades onCerrar={() => setVerNovedades(false)} />}
+      {verOpinion && <Opinion onCerrar={() => setVerOpinion(false)} />}
       {verSocial && <Social onCerrar={() => setVerSocial(false)} />}
       {/* Navegación inferior (solo mobile; se oculta dentro de un chat). */}
       <nav className="nav-inferior" aria-label="Secciones">
@@ -321,6 +325,13 @@ function Principal() {
 
 /** Novedades de la versión web (changelog corto). */
 const NOVEDADES_WEB: { v: string; items: string[] }[] = [
+  {
+    v: 'Diciembre 2026',
+    items: [
+      'Tu opinión: manda sugerencias o errores al equipo desde Perfil y mira su respuesta.',
+      'Los mensajes solo se pueden editar durante su primer día.',
+    ],
+  },
   {
     v: 'Noviembre 2026',
     items: [
@@ -358,8 +369,8 @@ function Novedades({ onCerrar }: { onCerrar: () => void }) {
 }
 
 /** Perfil y ajustes: notificaciones, novedades, seguridad y desvincular. */
-function Perfil({ onCerrar, onDesvincular, onNovedades }: {
-  onCerrar: () => void; onDesvincular: () => void; onNovedades: () => void;
+function Perfil({ onCerrar, onDesvincular, onNovedades, onOpinion }: {
+  onCerrar: () => void; onDesvincular: () => void; onNovedades: () => void; onOpinion: () => void;
 }) {
   const e = usarMotor();
   return (
@@ -376,6 +387,7 @@ function Perfil({ onCerrar, onDesvincular, onNovedades }: {
         <Avisos />
         <h3 className="seccion">Más</h3>
         <button className="op-perfil" onClick={onNovedades}><span>Novedades</span><span className="mas">›</span></button>
+        <button className="op-perfil" onClick={onOpinion}><span>Tu opinión</span><span className="mas">›</span></button>
         <Confianza />
         <button className="op-perfil peligro" onClick={onDesvincular}>Desvincular este navegador</button>
         <button onClick={onCerrar}>Cerrar</button>

@@ -5701,6 +5701,16 @@ class Repositorio(
 
     suspend fun listarInvitaciones(): List<InvitacionResp> = api.listarInvitaciones()
 
+    suspend fun enviarOpinion(tipo: String, texto: String): MiOpinion =
+        api.enviarOpinion(
+            OpinionReq(
+                tipo = tipo, texto = texto,
+                plataforma = "android", version = com.wtfuck.app.BuildConfig.VERSION_NAME,
+            )
+        )
+
+    suspend fun misOpiniones(): List<MiOpinion> = api.misOpiniones().opiniones
+
     suspend fun revocarInvitacion(codigo: String) = api.revocarInvitacion(codigo)
 
     suspend fun login(

@@ -181,9 +181,17 @@ async function sembrar(etiqueta, conDenuncia = false) {
   const invWeb = await post('/v1/registro/invitaciones-web', duena.t);
   const INV_WEB = invWeb.b?.codigo;
 
+  // Una opinion de la duena (buzon de sugerencias): revisarla es privativo
+  // del staff. Solo en el mundo que se ataca, por el mismo motivo que la
+  // denuncia: no inflar la bandeja con objetos que nadie usa.
+  const op = conDenuncia
+    ? await post('/v1/opiniones', duena.t, { tipo: 'otro', texto: 'Opinion del barrido de acceso ajeno.' })
+    : null;
+  const OPINION = op?.b?.id;
+
   return {
     duena, socio, G, DIRECTA, M, CANAL, LLAMADA, INV, ROL, ADJ, CONSOLA,
-    DENUNCIA, SESION, COMUNIDAD, HISTORIA, LIMITE, INV_WEB,
+    DENUNCIA, SESION, COMUNIDAD, HISTORIA, LIMITE, INV_WEB, OPINION,
   };
 }
 
@@ -194,7 +202,7 @@ const ajena = await reg('c');   // el tercero: sin relacion con nada ni con nadi
 const faltan = Object.entries({
   grupo: X.G, directa: X.DIRECTA, canal: X.CANAL, llamada: X.LLAMADA,
   invitacion: X.INV, rol: X.ROL, adjunto: X.ADJ, consola: X.CONSOLA,
-  denuncia: X.DENUNCIA, sesion: X.SESION, invitacionWeb: X.INV_WEB,
+  denuncia: X.DENUNCIA, sesion: X.SESION, invitacionWeb: X.INV_WEB, opinion: X.OPINION,
 }).filter(([, v]) => !v).map(([k]) => k);
 
 // Esto es la guarda que faltaba la primera vez. Sin ella, un objeto que no se
@@ -325,6 +333,8 @@ const FILAS = [
     ruta: (w) => `/v1/panel/conversaciones/${w.G}/reabrir`, soloPanel: true },
   { n: 'aprobar un canal sin ser staff', m: 'POST', ruta: (w) => `/v1/panel/canales/${w.CANAL}`,
     cuerpo: () => ({ aprobado: true }), soloPanel: true },
+  { n: 'revisar una opinion sin ser staff', m: 'POST', ruta: (w) => `/v1/panel/opiniones/${w.OPINION}`,
+    cuerpo: () => ({ estado: 'descartada', respuesta: 'x' }), soloPanel: true },
   { n: 'subir un limite del sistema sin ser staff', m: 'PUT',
     ruta: () => '/v1/panel/limites/mensajes_por_minuto',
     cuerpo: () => ({ tope: 999999, ventanaSegundos: 60 }), soloPanel: true },

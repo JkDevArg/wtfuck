@@ -334,6 +334,13 @@ class ApiCliente(private val sesion: Sesion) {
     suspend fun listarInvitaciones(): List<InvitacionResp> =
         pedir(RUTA_INVITACIONES_REGISTRO, "GET", null, true)
 
+    /** Opiniones: va en claro a proposito (lo lee el equipo). Ver protocol/Opiniones.kt. */
+    suspend fun enviarOpinion(req: OpinionReq): MiOpinion =
+        pedir(RUTA_OPINIONES, "POST", jsonApp.encodeToString(req), true)
+
+    suspend fun misOpiniones(): MisOpiniones =
+        pedir("$RUTA_OPINIONES/mias", "GET", null, true)
+
     suspend fun revocarInvitacion(codigo: String): Unit =
         pedir("$RUTA_INVITACIONES_REGISTRO/$codigo", "DELETE", null, true)
 

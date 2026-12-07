@@ -95,6 +95,7 @@ object Novedades {
             version = "0.12.5",
             fecha = "23/11/2026",
             cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Tu opinión: desde Perfil puedes mandarle al equipo sugerencias o errores y ver su respuesta. No va cifrada; la pantalla lo avisa antes de enviar."),
                 Cambio(TipoCambio.MEJORA, "Editar un mensaje ahora solo se puede durante su primer día. Pasado ese plazo la opción deja de aparecer."),
             ),
         ),

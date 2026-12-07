@@ -1558,6 +1558,17 @@ fun Application.modulo() {
         // entrego el denunciante. Es la unica forma de moderar lo que el
         // servidor no puede leer. Ver Moderacion.kt y V12__moderacion.sql.
 
+        // Opiniones (buzon de sugerencias): TERCERA ruta que recibe texto en
+        // claro, despues de canales publicos y denuncias. Su destinatario es el
+        // equipo; la pantalla lo avisa antes de enviar. Ver Opiniones.kt y V62.
+        post(RUTA_OPINIONES) {
+            call.respond(Opiniones.enviar(call.autenticar(), call.receive()))
+        }
+
+        get("$RUTA_OPINIONES/mias") {
+            call.respond(MisOpiniones(Opiniones.mias(call.autenticar())))
+        }
+
         post("$RUTA_MODERACION/denuncias") {
             val yo = call.autenticar()
             val (creada, avisos) = Moderacion.denunciar(yo, call.receive())
@@ -1773,6 +1784,17 @@ fun Application.modulo() {
             val avisos = Canales.publicarOficial(yo, req.cuerpo)
             avisos.forEach { (dispositivo, ev) -> Hub.empujar(dispositivo, ev) }
             call.respond(HttpStatusCode.NoContent)
+        }
+
+        // Bandeja de opiniones (buzon de sugerencias). Moderador o mas.
+        get("$RUTA_PANEL/opiniones") {
+            val yo = call.autenticarPanel()
+            call.respond(Opiniones.bandeja(yo, call.request.queryParameters["estado"]))
+        }
+
+        post("$RUTA_PANEL/opiniones/{id}") {
+            val yo = call.autenticarPanel()
+            call.respond(Opiniones.revisar(yo, call.idRuta(), call.receive()))
         }
 
         get("$RUTA_PANEL/usuarios") {
