@@ -1068,6 +1068,25 @@ class Repositorio(
                 // servidor que pudiera cambiarlas podria escuchar la llamada.
                 when (carga) {
                     is Carga.LlamadaOferta -> {
+                        // Ajuste "silenciar desconocidos": ni timbre ni
+                        // pantalla, solo un aviso mudo. La oferta se acusa
+                        // igual -si no, el servidor la reentregaria y sonaria
+                        // al reconectar- y no se contesta nada: del otro lado
+                        // suena hasta que el servidor la da por perdida.
+                        if (llamadaSilenciada(msg.conversacionId, msg.origenUsername)) {
+                            Log.i(TAG, "Llamada ${carga.llamadaId} silenciada: quien llama es desconocido")
+                            _notificables.tryEmit(
+                                Notificable(
+                                    tipo = "llamada_silenciada",
+                                    conversacionId = msg.conversacionId,
+                                    titulo = msg.origenUsername,
+                                    autor = msg.origenUsername,
+                                    conVideo = carga.conVideo,
+                                )
+                            )
+                            socket.enviar(Subida.Acuse(listOf(msg.sobreId)))
+                            return
+                        }
                         llamadas.ofertaEntrante(
                             msg.conversacionId, msg.origenUsername, msg.origenDispositivo, carga,
                         )
@@ -2210,6 +2229,27 @@ class Repositorio(
     }
 
     /** La posicion de un mensaje en la lista, para saltar a el desde la busqueda. */
+    /**
+     * Si una llamada entrante NO debe sonar. Ver [LlamadasDesconocidas].
+     *
+     * Una conversacion que no esta en este telefono cuenta como directa: los
+     * grupos en los que estoy ya estan aqui, y lo que llega de un chat que no
+     * conozco es justo el caso de alguien nuevo.
+     *
+     * Ante cualquier fallo de la base, suena. Una llamada que deberia haberse
+     * silenciado y sono molesta; una que debia sonar y no sono se pierde.
+     */
+    private suspend fun llamadaSilenciada(convId: String, deQuien: String): Boolean = runCatching {
+        if (!ajustes.silenciarDesconocidos) return@runCatching false
+        val conv = dao.conversacion(convId)
+        LlamadasDesconocidas.silenciar(
+            ajusteActivo = true,
+            esDirecta = conv == null || conv.tipo == "directa",
+            esContacto = dao.aliasDe(deQuien.lowercase()) != null,
+            leEscribiAlgunaVez = conv != null && dao.escribiAlgunaVez(convId),
+        )
+    }.getOrDefault(false)
+
     suspend fun posicionDe(convId: String, m: MensajeEnt): Int =
         (dao.posicionDe(convId, m.creadoEn, m.id) - 1).coerceAtLeast(0)
 

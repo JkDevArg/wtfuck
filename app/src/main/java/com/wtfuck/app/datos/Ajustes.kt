@@ -170,6 +170,22 @@ class Ajustes(private val ctx: Context) {
      * chat cifrado no deberia terminar como sugerencia del teclado en otra
      * app. Quien prefiera las sugerencias personalizadas lo apaga.
      */
+    /**
+     * Silenciar llamadas de desconocidos. Ver [LlamadasDesconocidas].
+     *
+     * Nace APAGADO, al reves que el teclado incognito: encendido por defecto,
+     * la primera llamada de alguien nuevo -un companero que te agrego al
+     * grupo, quien te escribe por tu enlace- no sonaria, y la persona no
+     * sabria que existe el ajuste que la silencio.
+     */
+    var silenciarDesconocidos by mutableStateOf(p.getBoolean("silenciar_desconocidos", false))
+        private set
+
+    fun fijarSilenciarDesconocidos(v: Boolean) {
+        silenciarDesconocidos = v
+        p.edit().putBoolean("silenciar_desconocidos", v).apply()
+    }
+
     var tecladoIncognito by mutableStateOf(p.getBoolean("teclado_incognito", true))
         private set
 

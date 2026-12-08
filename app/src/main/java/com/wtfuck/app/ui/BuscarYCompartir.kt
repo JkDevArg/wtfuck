@@ -67,6 +67,8 @@ fun BarraBusquedaChat(
     cual: Int,
     onMover: (Int) -> Unit,
     onCerrar: () -> Unit,
+    /** Abrir el calendario para ir a un dia. Ver `SaltoAFecha`. */
+    onFecha: () -> Unit = {},
 ) {
     val foco = remember { FocusRequester() }
     // El teclado se abre solo: nadie abre un buscador para no escribir.
@@ -117,6 +119,11 @@ fun BarraBusquedaChat(
                         Icon(Icons.Filled.KeyboardArrowDown, "Siguiente", tint = TextoSecundario)
                     }
                 }
+            }
+            // Siempre a la vista: buscar "lo que hablamos el martes" no
+            // empieza escribiendo, empieza por el dia.
+            IconButton(onClick = onFecha) {
+                Icon(Icons.Filled.CalendarMonth, "Ir a una fecha", tint = TextoSecundario)
             }
         },
     )

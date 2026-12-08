@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PhoneDisabled
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Badge
@@ -521,6 +522,49 @@ fun PrivacidadPantalla(
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
             Spacer(Modifier.height(6.dp))
+
+            // Es de este aparato y no de la cuenta: el servidor no sabe si una
+            // llamada sono, solo que se hizo. Ver `LlamadasDesconocidas`.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = ajustes.silenciarDesconocidos,
+                        role = Role.Switch,
+                        onValueChange = { ajustes.fijarSilenciarDesconocidos(it) },
+                    )
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.PhoneDisabled,
+                    null,
+                    tint = if (ajustes.silenciarDesconocidos) Cian else Slate,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Silenciar llamadas de desconocidos", color = TextoPrimario)
+                    Text(
+                        "Si te llama alguien que no está en tus contactos y a quien nunca " +
+                            "le escribiste, no suena: te llega un aviso sin sonido y queda " +
+                            "como perdida. Las llamadas de tus grupos suenan siempre.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextoTerciario,
+                    )
+                }
+                Switch(
+                    checked = ajustes.silenciarDesconocidos,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = TextoSobreAcento,
+                        checkedTrackColor = Cian,
+                        uncheckedThumbColor = TextoTerciario,
+                        uncheckedTrackColor = BgElev,
+                        uncheckedBorderColor = Slate,
+                    ),
+                )
+            }
 
             Row(
                 Modifier

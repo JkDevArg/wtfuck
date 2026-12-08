@@ -1321,6 +1321,13 @@ interface ChatDao {
     )
     suspend fun buscarEnTodo(q: String): List<ResultadoBusqueda>
 
+    /** Si alguna vez escribi algo en este chat. Ver `LlamadasDesconocidas`. */
+    @Query(
+        """SELECT EXISTS(SELECT 1 FROM mensaje
+           WHERE conversacionId = :conv AND esMio = 1 AND esSistema = 0)"""
+    )
+    suspend fun escribiAlgunaVez(conv: String): Boolean
+
     /** Cuantos mensajes hay arriba de uno dado: la posicion a la que saltar. */
     @Query(
         """SELECT COUNT(*) FROM mensaje

@@ -95,6 +95,8 @@ import com.wtfuck.app.datos.EstadoConexion
 import com.wtfuck.app.datos.jsonApp
 import kotlinx.serialization.builtins.ListSerializer
 import com.wtfuck.app.datos.Media
+import com.wtfuck.app.datos.Hilos
+import com.wtfuck.app.datos.SaltoAFecha
 import com.wtfuck.app.datos.MensajeEnt
 import com.wtfuck.app.datos.ServicioGrabacionFg
 import com.wtfuck.app.datos.ServicioUbicacionViva
@@ -756,6 +758,63 @@ private fun ChatAbierto(
     }
 
     /**
+     * Lleva la lista a un mensaje y lo resalta un momento, como el banner de
+     * fijados: sin el resaltado, en una pantalla llena de burbujas no se sabe
+     * a cual se llego.
+     */
+    fun saltarA(m: MensajeEnt) {
+        ambito.launch {
+            runCatching { lista.animateScrollToItem(enLista(app.repo.posicionDe(conversacionId, m))) }
+            resaltadoFijado = m.id
+            delay(2200)
+            if (resaltadoFijado == m.id) resaltadoFijado = null
+        }
+    }
+
+    /**
+     * Buscar por fecha. Ver `SaltoAFecha`.
+     *
+     * El selector es el del sistema, igual que al programar un envio: es el que
+     * la persona ya conoce, y el calendario se limita a los dias en que este
+     * chat existe -del primer mensaje a hoy-, para no ofrecer dias vacios.
+     */
+    fun irAFecha() {
+        val reales = mensajes.filter { !it.esSistema }
+        if (reales.isEmpty()) {
+            confirmacion = "Todavía no hay mensajes en este chat."
+            return
+        }
+        val zona = java.time.ZoneId.systemDefault()
+        // El tope es "ahora", salvo que el reloj del telefono vaya atrasado
+        // respecto de quien escribio: si no, el minimo quedaria despues del
+        // maximo y el calendario no dejaria elegir el ultimo dia con mensajes.
+        val tope = maxOf(System.currentTimeMillis(), reales.maxOf { it.creadoEn })
+        val hoy = java.time.Instant.ofEpochMilli(tope).atZone(zona).toLocalDate()
+        android.app.DatePickerDialog(contexto, { _, a, mes, d ->
+            val dia = java.time.LocalDate.of(a, mes + 1, d)
+            val creados = mensajes.map { if (it.esSistema) null else it.creadoEn }
+            when (val r = SaltoAFecha.buscar(creados, dia, zona)) {
+                SaltoAFecha.Resultado.Ninguno -> confirmacion = "No hay mensajes desde esa fecha."
+                is SaltoAFecha.Resultado.EseDia -> saltarA(mensajes[r.indice])
+                is SaltoAFecha.Resultado.Siguiente -> {
+                    saltarA(mensajes[r.indice])
+                    val fmt = java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM", java.util.Locale.forLanguageTag("es"))
+                    confirmacion = "Ese día no hubo mensajes. Te llevé al ${r.dia.format(fmt)}."
+                }
+            }
+        }, hoy.year, hoy.monthValue - 1, hoy.dayOfMonth).apply {
+            datePicker.minDate = java.time.Instant.ofEpochMilli(reales.minOf { it.creadoEn })
+                .atZone(zona).toLocalDate().atStartOfDay(zona).toInstant().toEpochMilli()
+            datePicker.maxDate = tope
+        }.show()
+    }
+
+    // --- hilos de respuestas. Ver `Hilos`. ---
+    val hilos = remember(mensajes) { Hilos.de(mensajes) }
+    /** El mensaje cuyo hilo se esta mirando. */
+    var viendoHilo by remember { mutableStateOf<MensajeEnt?>(null) }
+
+    /**
      * Si ya se salto al mensaje pedido.
      *
      * Hace falta la marca porque el salto al final se dispara con cada mensaje
@@ -916,6 +975,7 @@ private fun ChatAbierto(
                         consulta = ""
                         hallazgos = emptyList()
                     },
+                    onFecha = { irAFecha() },
                 )
                 return@Scaffold
             }
@@ -1552,6 +1612,10 @@ private fun ChatAbierto(
                         despues.autor, despues.creadoEn, despues.esSistema,
                     ) || despues.esMio != m.esMio
 
+                    // En una Column y no sueltos en el item: con la lista
+                    // invertida, dos hijos sueltos de un item se apilan al
+                    // reves y el contador quedaria ENCIMA de la burbuja.
+                    Column {
                     Burbuja(
                         m = m,
                         traduccion = traducciones[m.id],
@@ -1627,6 +1691,14 @@ private fun ChatAbierto(
                             }
                         },
                     )
+                    // El hilo cuelga del mensaje que respondieron, del lado de
+                    // quien lo escribio. Solo con respuestas: un "0 respuestas"
+                    // bajo cada burbuja seria ruido en todo el chat.
+                    val enHilo = hilos.cuantas(m.id)
+                    if (enHilo > 0 && seleccion.isEmpty()) {
+                        ContadorHilo(enHilo, m.esMio) { viendoHilo = m }
+                    }
+                    }
                 }
             }
         }
@@ -1918,6 +1990,23 @@ private fun ChatAbierto(
                     }) { Text("Volver al de siempre", color = Coral) }
                 }
             },
+        )
+    }
+
+    viendoHilo?.let { raiz ->
+        HojaHilo(
+            raiz = raiz,
+            respuestas = hilos.de(raiz.id),
+            nombreDe = { u -> nombresDeGente[u] ?: u },
+            onIr = { m ->
+                viendoHilo = null
+                saltarA(m)
+            },
+            onResponder = {
+                viendoHilo = null
+                respondiendoA = raiz
+            },
+            onCerrar = { viendoHilo = null },
         )
     }
 

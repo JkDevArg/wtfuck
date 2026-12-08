@@ -290,6 +290,9 @@ class WtfuckApp : Application(), SingletonImageLoader.Factory {
                         "llamada" -> Notificaciones.llamada(
                             app, n.autor, n.conVideo, n.conversacionId,
                         )
+                        "llamada_silenciada" -> Notificaciones.llamadaSilenciada(
+                            app, n.autor, n.conVideo, n.conversacionId,
+                        )
                     }
                 }
             }

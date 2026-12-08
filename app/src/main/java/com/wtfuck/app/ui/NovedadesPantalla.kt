@@ -92,6 +92,16 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.6",
+            fecha = "07/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Hilos de respuestas: debajo de un mensaje que recibió respuestas aparece \"3 respuestas\". Tócalo y las ves todas juntas, también las respuestas a esas respuestas."),
+                Cambio(TipoCambio.NUEVO, "Buscar por fecha: en \"Buscar en el chat\", el calendario te lleva al primer mensaje del día que elijas. Si ese día no hubo mensajes, te lleva al siguiente que sí tiene."),
+                Cambio(TipoCambio.NUEVO, "Silenciar llamadas de desconocidos, en Privacidad: si te llama alguien que no está en tus contactos y a quien nunca le escribiste, no suena y te llega un aviso sin sonido. Las llamadas de tus grupos suenan siempre."),
+                Cambio(TipoCambio.SEGURIDAD, "Se actualizó la biblioteca de cifrado (libsignal) con arreglos de seguridad. Tus chats siguen funcionando con quien todavía no actualizó."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.5",
             fecha = "23/11/2026",
             cambios = listOf(

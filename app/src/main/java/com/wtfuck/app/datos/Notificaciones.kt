@@ -374,6 +374,27 @@ object Notificaciones {
         runCatching { NotificationManagerCompat.from(ctx).notify(id, b.build()) }
     }
 
+    /**
+     * Una llamada que no sono por el ajuste "silenciar desconocidos".
+     *
+     * Sin sonido y sin pantalla completa, pero visible: silenciar no es
+     * esconder. Si alguien que si esperabas te llama por primera vez, tiene que
+     * quedar a la vista para devolverle la llamada. Tocarla abre el chat.
+     */
+    fun llamadaSilenciada(ctx: Context, deQuien: String, conVideo: Boolean, conversacionId: String) {
+        if (!Ajustes(ctx).llamadas) return
+        if (!permitido(ctx)) return
+        publicar(
+            ctx,
+            canal = CANAL_LLAMADAS,
+            id = ("silenciada" + conversacionId).hashCode(),
+            titulo = if (conVideo) "Videollamada silenciada de @$deQuien" else "Llamada silenciada de @$deQuien",
+            texto = "No está en tus contactos. Puedes cambiarlo en Privacidad.",
+            conversacionId = conversacionId,
+            silencioso = true,
+        )
+    }
+
     /** Se borra la notificacion de llamada: la llamada ya no esta. */
     fun quitarLlamada(ctx: Context, conversacionId: String) {
         runCatching {
