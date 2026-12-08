@@ -8,4 +8,10 @@
 <paths>
     <files-path name="media" path="media/" />
     <cache-path name="temporales" path="subiendo/" />
+    <!--
+        Los archivos de los borradores de estados (BorradoresEstado). El editor
+        los vuelve a abrir y el repositorio los publica por content://: por
+        file:// el ContentResolver no sabe el tipo y el estado se rechazaria.
+    -->
+    <files-path name="borradores" path="borradores_estado/" />
 </paths>

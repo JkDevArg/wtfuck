@@ -714,6 +714,35 @@ data class EtiquetaMiembroEnt(
     val desde: Long,
 )
 
+/**
+ * Un estado que se empezo y no se publico. Ver `BorradoresEstado`.
+ *
+ * Vive en esta base -la cifrada- y en ningun otro sitio: un borrador es algo
+ * que la persona todavia no decidio mostrar, y por eso no viaja al servidor,
+ * no entra en la copia de seguridad y se borra al cambiar de cuenta.
+ *
+ * `medio` es la ruta del archivo copiado a `files/borradores_estado/`, no la
+ * URI original: la de la galeria solo vale mientras vive el proceso que la
+ * eligio, y la de la camara esta en el cache, que el sistema vacia cuando
+ * quiere. `edicion` es el JSON de la foto editada (encuadre, filtro, textos,
+ * stickers) para retomarla tal cual quedo y no aplanada en una imagen.
+ */
+@Entity(tableName = "borrador_estado")
+data class BorradorEstadoEnt(
+    @PrimaryKey val id: String,
+    /** TEXTO, FOTO, VIDEO o AUDIO: el modo del editor. */
+    val modo: String,
+    /** El texto del estado o el pie de la foto, el video o el audio. */
+    val texto: String,
+    val fondo: String,
+    val medio: String,
+    val edicion: String,
+    /** Como `HistoriaEnt.menciones`: usernames separados por coma. */
+    val menciones: String,
+    val creadoEn: Long,
+    val actualizadoEn: Long,
+)
+
 /** El estado de un mensaje, para contar como le fue a un envio. */
 data class EstadoDeMensaje(val id: String, val estado: String)
 
@@ -1110,6 +1139,25 @@ interface ChatDao {
 
     @Query("SELECT * FROM etiqueta_miembro WHERE conversacionId = :conv AND etiqueta != ''")
     fun etiquetasMiembro(conv: String): Flow<List<EtiquetaMiembroEnt>>
+
+    // ------------------------------------------------------------------
+    //  Borradores de estados. Ver `BorradoresEstado`.
+    // ------------------------------------------------------------------
+
+    @Query("SELECT * FROM borrador_estado ORDER BY actualizadoEn DESC")
+    suspend fun borradoresEstado(): List<BorradorEstadoEnt>
+
+    @Query("SELECT * FROM borrador_estado WHERE id = :id")
+    suspend fun borradorEstado(id: String): BorradorEstadoEnt?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarBorradorEstado(b: BorradorEstadoEnt)
+
+    @Query("DELETE FROM borrador_estado WHERE id = :id")
+    suspend fun borrarBorradorEstado(id: String)
+
+    @Query("DELETE FROM borrador_estado")
+    suspend fun borrarBorradoresEstado()
 
     @Query("DELETE FROM baliza_enviada")
     suspend fun borrarBalizasEnviadas()
@@ -1722,8 +1770,9 @@ interface ChatDao {
         BalizaEnt::class,
         BalizaEnviadaEnt::class,
         EtiquetaMiembroEnt::class,
+        BorradorEstadoEnt::class,
     ],
-    version = 40,
+    version = 41,
     exportSchema = false,
 )
 abstract class BaseLocal : RoomDatabase() {
@@ -1743,7 +1792,7 @@ abstract class BaseLocal : RoomDatabase() {
                 .addMigrations(
                     DE_9_A_10, DE_10_A_11, DE_11_A_12, DE_12_A_13, DE_13_A_14, DE_14_A_15,
                     DE_15_A_16, DE_16_A_17, DE_17_A_18, DE_18_A_19, DE_19_A_20,
-                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38, DE_38_A_39, DE_39_A_40,
+                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38, DE_38_A_39, DE_39_A_40, DE_40_A_41,
                 )
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
@@ -1895,6 +1944,22 @@ abstract class BaseLocal : RoomDatabase() {
          * nueva borraria todos los mensajes de todo el mundo.
          */
         /** Modo cerca, fase 1: balizas. Ver `BalizaEnt`. */
+        /**
+         * Borradores de estados. Ver `BorradorEstadoEnt`.
+         *
+         * Tabla nueva: se crea y ya, sin `DEFAULT` -los valores por defecto
+         * viven en el constructor, ver la nota de `CREAR_HISTORIA`-. A mano y
+         * no destructiva por lo de siempre: esta base es la unica copia del
+         * historial. El SQL esta en una constante para que `BorradoresEstadoTest`
+         * compruebe que nombra las mismas columnas que la entidad: si no
+         * coinciden, Room aborta al abrir la base, y eso se ve en el telefono.
+         */
+        private val DE_40_A_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(CREAR_BORRADOR_ESTADO)
+            }
+        }
+
         /** Etiquetas de miembro en grupos. Ver `EtiquetaMiembroEnt`. */
         private val DE_39_A_40 = object : Migration(39, 40) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -2200,6 +2265,13 @@ abstract class BaseLocal : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS historia_viva ON historia (expiraEn)")
             }
         }
+
+        /** Ver `DE_40_A_41`. Interna para que la prueba la compare con la entidad. */
+        internal const val CREAR_BORRADOR_ESTADO =
+            "CREATE TABLE IF NOT EXISTS `borrador_estado` (`id` TEXT NOT NULL, `modo` TEXT NOT NULL, " +
+                "`texto` TEXT NOT NULL, `fondo` TEXT NOT NULL, `medio` TEXT NOT NULL, " +
+                "`edicion` TEXT NOT NULL, `menciones` TEXT NOT NULL, `creadoEn` INTEGER NOT NULL, " +
+                "`actualizadoEn` INTEGER NOT NULL, PRIMARY KEY(`id`))"
 
         /**
          * Sin `DEFAULT`: los valores por defecto viven en el constructor de
