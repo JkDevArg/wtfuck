@@ -699,6 +699,21 @@ data class BalizaEnviadaEnt(
     val version: Long,
 )
 
+/**
+ * La etiqueta de alguien en un grupo. Ver `EtiquetasMiembro`.
+ *
+ * `etiqueta` vacia = la quito: la fila se queda para recordar CUANDO, y que
+ * un mensaje viejo que llegue tarde no la reviva. La mia vive aqui tambien.
+ */
+@Entity(tableName = "etiqueta_miembro", primaryKeys = ["conversacionId", "username"])
+data class EtiquetaMiembroEnt(
+    val conversacionId: String,
+    val username: String,
+    val etiqueta: String,
+    /** Hora de autoria del mensaje que la trajo (o de cuando la puse yo). */
+    val desde: Long,
+)
+
 /** El estado de un mensaje, para contar como le fue a un envio. */
 data class EstadoDeMensaje(val id: String, val estado: String)
 
@@ -1086,6 +1101,15 @@ interface ChatDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun marcarBalizaEnviada(b: BalizaEnviadaEnt)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarEtiquetaMiembro(e: EtiquetaMiembroEnt)
+
+    @Query("SELECT * FROM etiqueta_miembro WHERE conversacionId = :conv AND username = :username")
+    suspend fun etiquetaMiembro(conv: String, username: String): EtiquetaMiembroEnt?
+
+    @Query("SELECT * FROM etiqueta_miembro WHERE conversacionId = :conv AND etiqueta != ''")
+    fun etiquetasMiembro(conv: String): Flow<List<EtiquetaMiembroEnt>>
 
     @Query("DELETE FROM baliza_enviada")
     suspend fun borrarBalizasEnviadas()
@@ -1697,8 +1721,9 @@ interface ChatDao {
         DifusionEnvioEnt::class,
         BalizaEnt::class,
         BalizaEnviadaEnt::class,
+        EtiquetaMiembroEnt::class,
     ],
-    version = 39,
+    version = 40,
     exportSchema = false,
 )
 abstract class BaseLocal : RoomDatabase() {
@@ -1718,7 +1743,7 @@ abstract class BaseLocal : RoomDatabase() {
                 .addMigrations(
                     DE_9_A_10, DE_10_A_11, DE_11_A_12, DE_12_A_13, DE_13_A_14, DE_14_A_15,
                     DE_15_A_16, DE_16_A_17, DE_17_A_18, DE_18_A_19, DE_19_A_20,
-                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38, DE_38_A_39,
+                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38, DE_38_A_39, DE_39_A_40,
                 )
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
@@ -1870,6 +1895,17 @@ abstract class BaseLocal : RoomDatabase() {
          * nueva borraria todos los mensajes de todo el mundo.
          */
         /** Modo cerca, fase 1: balizas. Ver `BalizaEnt`. */
+        /** Etiquetas de miembro en grupos. Ver `EtiquetaMiembroEnt`. */
+        private val DE_39_A_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `etiqueta_miembro` (`conversacionId` TEXT NOT NULL, " +
+                        "`username` TEXT NOT NULL, `etiqueta` TEXT NOT NULL, `desde` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`conversacionId`, `username`))"
+                )
+            }
+        }
+
         /** Menciones en los estados. Ver `HistoriaEnt.menciones`. */
         private val DE_38_A_39 = object : Migration(38, 39) {
             override fun migrate(db: SupportSQLiteDatabase) {

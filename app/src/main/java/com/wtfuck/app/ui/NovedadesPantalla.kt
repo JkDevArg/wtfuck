@@ -92,6 +92,14 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.10",
+            fecha = "08/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Etiquetas en los grupos: en el menú del grupo, \"Mi etiqueta en el grupo\". Escribe algo corto —\"Diseño\", \"Mamá de Lucas\"— y los demás lo verán junto a tu nombre en tus mensajes y en la lista de miembros. Cada quien pone la suya."),
+                Cambio(TipoCambio.SEGURIDAD, "La etiqueta viaja cifrada dentro de tus mensajes: el servidor no la conoce. Por eso los demás la ven desde tu próximo mensaje en el grupo. La web todavía no la muestra."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.9",
             fecha = "08/12/2026",
             cambios = listOf(

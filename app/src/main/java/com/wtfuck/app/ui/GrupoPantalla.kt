@@ -90,6 +90,8 @@ fun GrupoPantalla(
      * saliera de dos sitios distintos podrian discrepar. El `Flow` ademas lo
      * repinta solo cuando otro participante lo cambia.
      */
+    val etiquetas by remember(conversacionId) { app.repo.etiquetasDe(conversacionId) }
+        .collectAsState(initial = emptyMap())
     val temporales by app.repo.temporalesFlow(conversacionId)
         .collectAsStateWithLifecycle(initialValue = 0)
 
@@ -381,6 +383,7 @@ fun GrupoPantalla(
                 FilaMiembro(
                     m = m,
                     esYo = m.usuario.username == miUsuario,
+                    etiqueta = etiquetas[m.usuario.username].orEmpty(),
                     // Solo se ofrecen acciones sobre quien esta por debajo.
                     puedeActuar = puedoModerar && m.jerarquia < miJerarquia,
                     // Tocar abre la ficha, mantener pulsado modera.
@@ -653,6 +656,8 @@ private fun FilaAccion(
 private fun FilaMiembro(
     m: MiembroDetalle,
     esYo: Boolean,
+    /** La que esa persona se puso en el grupo, o vacio. */
+    etiqueta: String,
     puedeActuar: Boolean,
     onClick: () -> Unit,
     onMantener: () -> Unit,
@@ -681,6 +686,15 @@ private fun FilaMiembro(
                     "@${m.usuario.username}" + if (esYo) " (tu)" else "",
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextoPrimario,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (etiqueta.isNotBlank()) {
+                Text(
+                    etiqueta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextoSecundario,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

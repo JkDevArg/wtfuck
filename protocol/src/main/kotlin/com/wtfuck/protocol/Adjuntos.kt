@@ -1,5 +1,7 @@
 package com.wtfuck.protocol
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -175,6 +177,10 @@ data class CargaAdjunto(
     val spoiler: Boolean = false,
     /** Ver `Carga.Texto.baliza`. */
     val baliza: String? = null,
+    /** Ver `Carga.Texto.etiquetaMiembro`. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val etiquetaMiembro: String? = null,
 ) : Carga
 
 // ============================================================

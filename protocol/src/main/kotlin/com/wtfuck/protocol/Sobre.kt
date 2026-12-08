@@ -228,6 +228,19 @@ sealed interface Carga {
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         val privacidadAvanzada: Boolean? = null,
+        /**
+         * Mi etiqueta en este grupo ("Mamá de Lucas", "Diseño"), pegada a lo
+         * que escribo para que los demas la vean junto a mi nombre. `null` =
+         * no la toco; `""` = la quite. Solo en grupos. Ver
+         * `EtiquetasMiembro` en la app.
+         *
+         * Viaja en los mensajes y no en un aviso aparte: un aviso seria un
+         * mensaje visible para los clientes viejos, y la etiqueta solo se
+         * dibuja sobre mensajes, asi que llega justo cuando hace falta.
+         */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val etiquetaMiembro: String? = null,
     ) : Carga
 
     /**

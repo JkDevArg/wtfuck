@@ -4,6 +4,7 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ContentCopy
@@ -80,6 +81,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -289,6 +293,12 @@ private fun ChatAbierto(
     var eligiendoTemporales by remember { mutableStateOf(false) }
     var confirmarExportar by remember { mutableStateOf(false) }
     var dialogoPrivacidad by remember { mutableStateOf(false) }
+
+    /** Etiquetas de miembro del grupo (username -> etiqueta). Ver `EtiquetasMiembro`. */
+    val etiquetasGrupo by remember(conversacionId) { app.repo.etiquetasDe(conversacionId) }
+        .collectAsState(initial = emptyMap())
+    /** Abierto con mi etiqueta actual; `null` = cerrado. */
+    var editandoMiEtiqueta by remember { mutableStateOf<String?>(null) }
     // Privacidad avanzada: sin capturas mientras este chat esta abierto.
     val privacidadAvanzada = chat?.privacidadAvanzada == true
     SinCapturasMientras(privacidadAvanzada)
@@ -1234,6 +1244,16 @@ private fun ChatAbierto(
                         // Si ya te expulsaron no tiene sentido "salir": la
                         // opcion que queda es eliminar el chat.
                         if (chat?.tipo == "grupo" && chat.soyMiembro) {
+                            val mia = etiquetasGrupo[app.sesion.username.orEmpty()].orEmpty()
+                            OpcionMenu(
+                                if (mia.isBlank()) "Mi etiqueta en el grupo" else "Mi etiqueta · $mia",
+                                Icons.Filled.Sell,
+                            ) {
+                                menuAbierto = false; editandoMiEtiqueta = mia
+                            }
+                        }
+
+                        if (chat?.tipo == "grupo" && chat.soyMiembro) {
                             HorizontalDivider(color = Slate.copy(alpha = 0.3f))
                             OpcionMenu("Salir del grupo", Icons.AutoMirrored.Filled.Logout, Coral) {
                                 menuAbierto = false; confirmarSalir = true
@@ -1663,6 +1683,7 @@ private fun ChatAbierto(
                         esGrupo = chat?.tipo == "grupo",
                         miUsuario = app.sesion.username.orEmpty(),
                         nombreDe = { u -> nombresDeGente[u] ?: u },
+                        etiquetaDe = { u -> etiquetasGrupo[u].orEmpty() },
                         resaltado = (buscando && hallazgos.getOrNull(cualHallazgo)?.id == m.id) || m.id == resaltadoFijado,
                         cierraRafaga = cierra,
                         abreRafaga = abre,
@@ -2441,6 +2462,20 @@ private fun ChatAbierto(
         )
     }
 
+    editandoMiEtiqueta?.let { actual ->
+        DialogoMiEtiqueta(
+            actual = actual,
+            onGuardar = { nueva ->
+                editandoMiEtiqueta = null
+                ambito.launch {
+                    runCatching { app.repo.fijarMiEtiqueta(conversacionId, nueva) }
+                        .onFailure { aviso = it.message }
+                }
+            },
+            onCerrar = { editandoMiEtiqueta = null },
+        )
+    }
+
     if (dialogoPrivacidad) {
         DialogoPrivacidadAvanzada(
             activa = privacidadAvanzada,
@@ -2511,6 +2546,8 @@ private fun Burbuja(
     miUsuario: String,
     /** Como llamo yo a un username. Devuelve el username si no lo tengo agendado. */
     nombreDe: (String) -> String,
+    /** Lo que esa persona dice de si en el grupo, o vacio. Ver `EtiquetasMiembro`. */
+    etiquetaDe: (String) -> String = { "" },
     /** El resultado de busqueda en el que estoy parado ahora. */
     resaltado: Boolean = false,
     /**
@@ -2685,7 +2722,9 @@ private fun Burbuja(
                 .semantics(mergeDescendants = !seOpera) {
                     // Con controles dentro, la descripcion del contenedor
                     // sobra: la pondria delante de cada opcion al recorrerlas.
-                    if (!seOpera) contentDescription = descripcionDeBurbuja(m, esGrupo, nombreDe)
+                    if (!seOpera) contentDescription = descripcionDeBurbuja(m, esGrupo) { u ->
+                        com.wtfuck.app.datos.EtiquetasMiembro.conNombre(nombreDe(u), etiquetaDe(u))
+                    }
                     estadoDeBurbuja(m)
                 }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2694,15 +2733,25 @@ private fun Burbuja(
             // mensaje de una tanda es lo que hace que un grupo activo se lea
             // como una lista de fichas en vez de como gente hablando.
             if (!m.esMio && esGrupo && !m.retirado && abreRafaga) {
+                // La etiqueta, si la tiene, va detras y apagada: el nombre
+                // sigue siendo lo que se busca con la vista.
+                val etiqueta = etiquetaDe(m.autor)
                 Text(
                     // Sin "@" y con mi nombre para esa persona, igual que
                     // en la lista. El COLOR se sigue calculando con el
                     // username, que es lo estable: dos contactos pueden
                     // compartir alias y tendrian el mismo color.
-                    nombreDe(m.autor),
-                    color = colorDeNombre(m.autor),
-                    fontWeight = FontWeight.Medium,
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = colorDeNombre(m.autor), fontWeight = FontWeight.Medium)) {
+                            append(nombreDe(m.autor))
+                        }
+                        if (etiqueta.isNotBlank()) {
+                            withStyle(SpanStyle(color = TextoTerciario)) { append(" · $etiqueta") }
+                        }
+                    },
                     fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
             }

@@ -1248,6 +1248,13 @@ class Repositorio(
                 val cita = carga as? Carga.Texto
                 val adj = carga as? CargaAdjunto
                 (cita?.baliza ?: adj?.baliza)?.let { runCatching { guardarBalizaDe(msg, it) } }
+                // La etiqueta de quien escribe, si la trae. Solo en grupos: en
+                // una directa no hay a quien distinguir.
+                (cita?.etiquetaMiembro ?: adj?.etiquetaMiembro)?.let { e ->
+                    if (dao.conversacion(msg.conversacionId)?.tipo == "grupo") {
+                        runCatching { aplicarEtiqueta(msg.conversacionId, msg.origenUsername, e, msg.creadoEn) }
+                    }
+                }
                 val silenciosoEntrante = cita?.silencioso == true || adj?.silencioso == true
 
                 // La cita de una historia **la escribio la otra persona** y el
@@ -5444,6 +5451,34 @@ class Repositorio(
         despachar()
     }
 
+    /** Las etiquetas de un grupo: username -> etiqueta. Sin las quitadas. */
+    fun etiquetasDe(convId: String): Flow<Map<String, String>> =
+        dao.etiquetasMiembro(convId).map { l -> l.associate { it.username to it.etiqueta } }
+
+    /** Mi etiqueta en un grupo, o vacio. */
+    suspend fun miEtiqueta(convId: String): String =
+        dao.etiquetaMiembro(convId, sesion.username.orEmpty())?.etiqueta.orEmpty()
+
+    /**
+     * Pone (o quita, con vacio) mi etiqueta en un grupo. Sale con mi proximo
+     * mensaje ahi: no se manda nada ahora. Ver `EtiquetasMiembro`.
+     */
+    suspend fun fijarMiEtiqueta(convId: String, texto: String) {
+        val limpia = EtiquetasMiembro.limpiar(texto).orEmpty()
+        dao.guardarEtiquetaMiembro(
+            EtiquetaMiembroEnt(convId, sesion.username.orEmpty(), limpia, Reloj.ahora())
+        )
+    }
+
+    /** La etiqueta que trajo un mensaje, si es mas nueva que la guardada. */
+    private suspend fun aplicarEtiqueta(convId: String, username: String, etiqueta: String, en: Long) {
+        val limpia = EtiquetasMiembro.limpiar(etiqueta) ?: return
+        val antes = dao.etiquetaMiembro(convId, username)
+        if (!EtiquetasMiembro.reemplaza(antes?.desde, en)) return
+        if (antes?.etiqueta == limpia) return
+        dao.guardarEtiquetaMiembro(EtiquetaMiembroEnt(convId, username, limpia, en))
+    }
+
     /**
      * Un cambio de privacidad avanzada que llego. Se aplica solo si es
      * posterior al ultimo aplicado (ver `PrivacidadAvanzada.Marca`); la linea
@@ -5719,7 +5754,10 @@ class Repositorio(
             // de una sesion por dispositivo.
             val esGrupo = dao.conversacion(m.conversacionId)?.tipo == "grupo"
             val baliza = balizaPara(m)
-            val copias = runCatching { cifrador.cifrar(m.conversacionId, esGrupo, destinos, cargaDe(m, baliza)) }
+            // Mi etiqueta en el grupo va en cada mensaje. Ver `EtiquetasMiembro`.
+            val etiqueta = if (!esGrupo) null else
+                dao.etiquetaMiembro(m.conversacionId, sesion.username.orEmpty())?.etiqueta
+            val copias = runCatching { cifrador.cifrar(m.conversacionId, esGrupo, destinos, cargaDe(m, baliza, etiqueta)) }
                 .getOrElse {
                     Log.w(TAG, "No se pudo cifrar ${m.id}: ${it.message}")
                     anotarAtasco(m.conversacionId, "No se pudo cifrar: ${it.message ?: "error desconocido"}.")
@@ -5888,7 +5926,7 @@ class Repositorio(
      * Un adjunto no es "un texto con un archivo pegado": es otra carga, con la
      * clave del archivo adentro. El texto que la persona escribio va como pie.
      */
-    private fun cargaDe(m: MensajeEnt, baliza: String? = null): Carga =
+    private fun cargaDe(m: MensajeEnt, baliza: String? = null, etiqueta: String? = null): Carga =
         if (m.especialJson.isNotEmpty()) {
             // Sale tal como entro. No se vuelve a armar campo por campo: si se
             // armara, cualquier campo que la pantalla no hubiera copiado a la
@@ -5912,6 +5950,7 @@ class Repositorio(
                     jsonApp.decodeFromString(VistaPreviaEnlace.serializer(), m.previaJson)
                 }.getOrNull(),
                 baliza = baliza,
+                etiquetaMiembro = etiqueta,
             )
         } else {
             CargaAdjunto(
@@ -5934,6 +5973,7 @@ class Repositorio(
                 forma = m.adjuntoForma,
                 spoiler = m.spoiler,
                 baliza = baliza,
+                etiquetaMiembro = etiqueta,
             )
         }
 
