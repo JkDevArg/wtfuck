@@ -659,6 +659,8 @@ class Repositorio(
         convId: String,
         salida: java.io.OutputStream,
     ): ExportarChat.Resumen = withContext(Dispatchers.IO) {
+        // La pantalla ya no ofrece exportar; esto es para la que se olvide.
+        check(dao.conversacion(convId)?.privacidadAvanzada != true) { PrivacidadAvanzada.NO_EXPORTA }
         dao.borrarVencidos(System.currentTimeMillis())
 
         val conv = dao.conversacion(convId)
@@ -933,6 +935,8 @@ class Repositorio(
                 marcadaNoLeida = previa?.marcadaNoLeida ?: false,
                 protegido = previa?.protegido ?: false,
                 fondo = previa?.fondo.orEmpty(),
+                privacidadAvanzada = previa?.privacidadAvanzada ?: false,
+                privacidadMarca = previa?.privacidadMarca.orEmpty(),
             )
         )
     }
@@ -1204,6 +1208,16 @@ class Repositorio(
                 // Una edicion no crea un mensaje nuevo: modifica uno que ya esta.
                 if (carga is Carga.Edicion) {
                     dao.marcarEditado(carga.mensajeId, carga.textoNuevo)
+                    socket.enviar(Subida.Acuse(listOf(msg.sobreId)))
+                    return
+                }
+
+                // Privacidad avanzada: no es un mensaje sino un ajuste del
+                // chat, con su linea de sistema. Sin notificacion ni "no
+                // leido": lo que cambia se ve al abrir el chat.
+                val privacidad = (carga as? Carga.Texto)?.privacidadAvanzada
+                if (privacidad != null) {
+                    recibirPrivacidadAvanzada(msg, privacidad)
                     socket.enviar(Subida.Acuse(listOf(msg.sobreId)))
                     return
                 }
@@ -5350,6 +5364,70 @@ class Repositorio(
     suspend fun configurarTemporales(convId: String, segundos: Int?) {
         api.configurarTemporales(convId, segundos)
         dao.fijarTemporales(convId, segundos ?: 0)
+    }
+
+    /**
+     * Activa o quita la privacidad avanzada para todos en el chat.
+     *
+     * Se aplica aqui al instante y sale por la cola como cualquier mensaje:
+     * sin red, el chat ya queda protegido en este telefono y los demas lo
+     * reciben al volver la conexion. La fila es la linea de sistema de quien
+     * lo cambio; lo que viaja es su `especialJson`, con el texto para los
+     * clientes que no la conocen.
+     */
+    suspend fun fijarPrivacidadAvanzada(convId: String, activar: Boolean) {
+        val id = UUID.randomUUID().toString()
+        val en = horaParaMio(convId)
+        dao.fijarPrivacidadAvanzada(convId, activar, PrivacidadAvanzada.Marca(en, id).codificar())
+        dao.guardarMensaje(
+            MensajeEnt(
+                id = id,
+                conversacionId = convId,
+                autor = sesion.username.orEmpty(),
+                esMio = true,
+                texto = PrivacidadAvanzada.lineaMia(activar),
+                creadoEn = en,
+                estado = EstadoEnvio.PENDIENTE.name,
+                esSistema = true,
+                especialJson = jsonApp.encodeToString(
+                    Carga.serializer(),
+                    Carga.Texto(
+                        cuerpo = PrivacidadAvanzada.cuerpoParaOtros(activar),
+                        privacidadAvanzada = activar,
+                    ),
+                ),
+            )
+        )
+        despachar()
+    }
+
+    /**
+     * Un cambio de privacidad avanzada que llego. Se aplica solo si es
+     * posterior al ultimo aplicado (ver `PrivacidadAvanzada.Marca`); la linea
+     * se guarda igual, porque el cambio paso aunque otro lo haya pisado.
+     */
+    private suspend fun recibirPrivacidadAvanzada(msg: Bajada.Entrega, activar: Boolean) {
+        if (dao.conversacion(msg.conversacionId) == null) sincronizar()
+        val conv = dao.conversacion(msg.conversacionId) ?: return
+        val id = msg.mensajeId.ifBlank { msg.sobreId }
+        val marca = PrivacidadAvanzada.Marca(msg.creadoEn, id)
+        if (marca.despuesDe(PrivacidadAvanzada.Marca.leer(conv.privacidadMarca))) {
+            dao.fijarPrivacidadAvanzada(conv.id, activar, marca.codificar())
+        }
+        val mio = msg.origenUsername.equals(sesion.username, ignoreCase = true)
+        dao.guardarMensaje(
+            MensajeEnt(
+                id = id,
+                conversacionId = conv.id,
+                autor = msg.origenUsername,
+                esMio = mio,
+                texto = if (mio) PrivacidadAvanzada.lineaMia(activar)
+                else PrivacidadAvanzada.lineaDe(msg.origenUsername, activar),
+                creadoEn = msg.creadoEn,
+                estado = EstadoEnvio.ENTREGADO.name,
+                esSistema = true,
+            )
+        )
     }
 
     /** El temporizador de mensajes de un chat, en segundos. `0` = permanentes. */

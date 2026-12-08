@@ -3,6 +3,7 @@ package com.wtfuck.app.ui
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ContentCopy
@@ -287,6 +288,10 @@ private fun ChatAbierto(
     var menuAbierto by remember { mutableStateOf(false) }
     var eligiendoTemporales by remember { mutableStateOf(false) }
     var confirmarExportar by remember { mutableStateOf(false) }
+    var dialogoPrivacidad by remember { mutableStateOf(false) }
+    // Privacidad avanzada: sin capturas mientras este chat esta abierto.
+    val privacidadAvanzada = chat?.privacidadAvanzada == true
+    SinCapturasMientras(privacidadAvanzada)
     var accionesDe by remember { mutableStateOf<MensajeEnt?>(null) }
     /** Traducciones hechas en esta pantalla. Solo en memoria: ver `Traductor`. */
     val traducciones = remember { mutableStateMapOf<String, String>() }
@@ -1153,8 +1158,26 @@ private fun ChatAbierto(
                             ambito.launch { app.repo.vaciarChat(conversacionId) }
                         }
 
+                        // Con la privacidad avanzada se ofrece igual y se dice
+                        // por que no: esconderla dejaria a la persona buscando
+                        // una opcion que "desaparecio".
                         OpcionMenu("Exportar conversación", Icons.Filled.Description) {
-                            menuAbierto = false; confirmarExportar = true
+                            menuAbierto = false
+                            if (privacidadAvanzada) {
+                                aviso = com.wtfuck.app.datos.PrivacidadAvanzada.NO_EXPORTA
+                            } else {
+                                confirmarExportar = true
+                            }
+                        }
+
+                        if (chat != null && chat.tipo != "notas" && chat.soyMiembro) {
+                            OpcionMenu(
+                                if (privacidadAvanzada) "Privacidad avanzada · activada" else "Privacidad avanzada",
+                                Icons.Filled.Shield,
+                                if (privacidadAvanzada) Cian else TextoPrimario,
+                            ) {
+                                menuAbierto = false; dialogoPrivacidad = true
+                            }
                         }
 
                         if (chat != null) {
@@ -2415,6 +2438,21 @@ private fun ChatAbierto(
                     Text("Cancelar", color = TextoSecundario)
                 }
             },
+        )
+    }
+
+    if (dialogoPrivacidad) {
+        DialogoPrivacidadAvanzada(
+            activa = privacidadAvanzada,
+            esGrupo = chat?.tipo == "grupo",
+            onCambiar = { activar ->
+                dialogoPrivacidad = false
+                ambito.launch {
+                    runCatching { app.repo.fijarPrivacidadAvanzada(conversacionId, activar) }
+                        .onFailure { aviso = it.message }
+                }
+            },
+            onCerrar = { dialogoPrivacidad = false },
         )
     }
 

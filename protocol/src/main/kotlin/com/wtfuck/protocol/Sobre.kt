@@ -1,5 +1,7 @@
 package com.wtfuck.protocol
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
@@ -210,6 +212,22 @@ sealed interface Carga {
          * que ya trae el menu escrito. `null` o vacio = mensaje de texto a secas.
          */
         val botones: List<Boton>? = null,
+        /**
+         * Privacidad avanzada del chat: `true` la activa, `false` la quita,
+         * `null` (lo normal) no toca nada. Ver `PrivacidadAvanzada` en la app.
+         *
+         * Va cifrada dentro del texto, no en el servidor: que un chat la tenga
+         * no es asunto del servidor. Un cliente viejo y la web la ignoran y
+         * muestran `cuerpo`, que ya lo cuenta en palabras.
+         *
+         * `EncodeDefault.NEVER`: con `encodeDefaults = true` un `null` se
+         * escribiria en CADA mensaje, como paso con `botones`, que agrando
+         * todos los textos y obligo a regenerar los JSON de oro de la web.
+         * Asi solo aparece en el mensaje que la cambia.
+         */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val privacidadAvanzada: Boolean? = null,
     ) : Carga
 
     /**

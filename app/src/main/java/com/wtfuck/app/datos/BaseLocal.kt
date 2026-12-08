@@ -93,6 +93,14 @@ data class ConversacionEnt(
     val protegido: Boolean = false,
     /** El fondo de este chat (`FondoChat`), o vacio para el general. Solo en este telefono. */
     val fondo: String = "",
+    /**
+     * Privacidad avanzada (`PrivacidadAvanzada`): sin exportar ni capturas.
+     * La deciden los del chat con un mensaje cifrado; el servidor no la ve,
+     * asi que la sincronizacion la copia de la fila de antes.
+     */
+    val privacidadAvanzada: Boolean = false,
+    /** El ultimo cambio aplicado, `hora|id` (`PrivacidadAvanzada.Marca`), o vacio. */
+    val privacidadMarca: String = "",
 )
 
 /**
@@ -178,6 +186,8 @@ data class ChatFila(
     val protegido: Boolean = false,
     /** Ver `ConversacionEnt.fondo`. */
     val fondo: String = "",
+    /** Ver `ConversacionEnt.privacidadAvanzada`. En la fila para que el chat abierto la siga en vivo. */
+    val privacidadAvanzada: Boolean = false,
 ) {
     /** El globo se pinta si hay mensajes sin leer O si la marque a mano. */
     val sinLeer: Boolean get() = noLeidos > 0 || marcadaNoLeida
@@ -726,7 +736,7 @@ interface ChatDao {
                   m.adjuntoClase AS ultimoAdjuntoClase,
                   m.adjuntoNombre AS ultimoAdjuntoNombre,
                   c.miRol, c.miJerarquia, c.silenciadoHasta, c.archivado, c.fijado,
-                  c.marcadaNoLeida, c.soyMiembro, c.expiraEn, c.temporalesSegundos, c.borrador, c.protegido, c.fondo,
+                  c.marcadaNoLeida, c.soyMiembro, c.expiraEn, c.temporalesSegundos, c.borrador, c.protegido, c.fondo, c.privacidadAvanzada,
                   COALESCE(k.alias, '') AS aliasContacto,
                   COALESCE(ka.alias, '') AS aliasAutor
            FROM conversacion c
@@ -1129,6 +1139,8 @@ interface ChatDao {
     @Query("UPDATE conversacion SET fondo = :fondo WHERE id = :id")
     suspend fun fijarFondo(id: String, fondo: String)
 
+    @Query("UPDATE conversacion SET privacidadAvanzada = :activa, privacidadMarca = :marca WHERE id = :id")
+    suspend fun fijarPrivacidadAvanzada(id: String, activa: Boolean, marca: String)
     @Query("UPDATE conversacion SET protegido = :protegido WHERE id = :id")
     suspend fun fijarProtegido(id: String, protegido: Boolean)
 
@@ -1669,7 +1681,7 @@ interface ChatDao {
         BalizaEnt::class,
         BalizaEnviadaEnt::class,
     ],
-    version = 37,
+    version = 38,
     exportSchema = false,
 )
 abstract class BaseLocal : RoomDatabase() {
@@ -1689,7 +1701,7 @@ abstract class BaseLocal : RoomDatabase() {
                 .addMigrations(
                     DE_9_A_10, DE_10_A_11, DE_11_A_12, DE_12_A_13, DE_13_A_14, DE_14_A_15,
                     DE_15_A_16, DE_16_A_17, DE_17_A_18, DE_18_A_19, DE_19_A_20,
-                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37,
+                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38,
                 )
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
@@ -1841,6 +1853,14 @@ abstract class BaseLocal : RoomDatabase() {
          * nueva borraria todos los mensajes de todo el mundo.
          */
         /** Modo cerca, fase 1: balizas. Ver `BalizaEnt`. */
+        /** Privacidad avanzada por chat. Ver `ConversacionEnt.privacidadAvanzada`. */
+        private val DE_37_A_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversacion ADD COLUMN privacidadAvanzada INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE conversacion ADD COLUMN privacidadMarca TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         /** Botones de menu de un bot en un mensaje de texto. Ver `MensajeEnt.botonesJson`. */
         private val DE_36_A_37 = object : Migration(36, 37) {
             override fun migrate(db: SupportSQLiteDatabase) {

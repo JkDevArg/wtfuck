@@ -92,6 +92,14 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.8",
+            fecha = "07/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Privacidad avanzada, en el menú de cada chat: cuando está activada, nadie en ese chat puede exportar la conversación ni capturar o grabar la pantalla con el chat abierto. Cualquiera del chat puede activarla o quitarla, y queda escrito quién lo hizo."),
+                Cambio(TipoCambio.SEGURIDAD, "La privacidad avanzada viaja cifrada como cualquier mensaje: el servidor no sabe qué chats la tienen. La web y las versiones viejas no la aplican; ven un mensaje que lo cuenta."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.7",
             fecha = "07/12/2026",
             cambios = listOf(
