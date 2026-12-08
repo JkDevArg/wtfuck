@@ -1,16 +1,12 @@
 package com.wtfuck.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -19,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,12 +25,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wtfuck.app.WtfuckApp
 import com.wtfuck.app.datos.ApiCliente
-import com.wtfuck.app.datos.HistoriaEnt
 import com.wtfuck.app.ui.theme.*
 import com.wtfuck.protocol.UsuarioPublico
-import com.wtfuck.protocol.VistasDeHistoria
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * La pestaña Social: los estados de la gente y el directorio de Usuarios.
@@ -113,41 +105,27 @@ fun SocialPantalla(
  * horizontal, quien tenia veinte contactos con estado solo veia cinco y el
  * resto quedaba fuera de pantalla.
  *
- * El visor, el compositor y "quien lo vio" son los mismos de antes; esto solo
- * cambia DONDE viven.
+ * El visor, el editor y "quien lo vio" son los mismos que abre la barra de la
+ * lista de chats (`PuertaEstados`); esto solo dibuja la lista.
  */
 @Composable
 private fun SeccionEstados() {
     val app = LocalContext.current.applicationContext as WtfuckApp
-    val ambito = rememberCoroutineScope()
     val yo = app.sesion.username.orEmpty()
+    val puerta = rememberPuertaEstados()
 
     val historias by app.repo.historias().collectAsState(initial = emptyList())
     val chats by app.repo.conversaciones.collectAsStateWithLifecycle(emptyList())
     val perfil by app.repo.miPerfil.collectAsStateWithLifecycle()
-
-    var abiertoDe by remember { mutableStateOf<String?>(null) }
-    var componiendo by remember { mutableStateOf(false) }
-    var publicando by remember { mutableStateOf(false) }
-    var errorPublicar by remember { mutableStateOf<String?>(null) }
-    var vistasDe by remember { mutableStateOf<VistasDeHistoria?>(null) }
-    var vistasDeId by remember { mutableStateOf("") }
-    var aviso by remember { mutableStateOf<String?>(null) }
 
     // Se sincroniza al entrar y cada vez que llega un aviso: el metadato vive
     // en el servidor y el contenido en el buzon, y la lista necesita los dos.
     LaunchedEffect(Unit) { app.repo.sincronizarHistorias() }
     LaunchedEffect(Unit) { app.repo.avisos.collect { app.repo.sincronizarHistorias() } }
 
-    // La foto de cada autor sale de los chats directos, que ya la conocen con
-    // su version. La franja anterior dibujaba siempre iniciales.
-    val fotos = remember(chats, perfil) {
-        buildMap {
-            chats.filter { it.tipo == "directa" && it.avatarVersion > 0 }
-                .forEach { put(it.nombre, ApiCliente.urlImagen(it.avatarUsername.ifBlank { it.nombre }, "avatar", it.avatarVersion)) }
-            perfil?.let { p -> put(yo, ApiCliente.urlImagen(yo, "avatar", p.avatarVersion)) }
-        }
-    }
+    // La foto de cada autor sale de los chats directos. Ver `fotosDeAutores`,
+    // que comparte con la barra de la lista de chats.
+    val fotos = remember(chats, perfil?.avatarVersion) { fotosDeAutores(chats, yo, perfil?.avatarVersion) }
     val porAutor = remember(historias, yo) { autoresConHistorias(historias, yo) }
     val mias = porAutor.firstOrNull { it.first == yo }?.second.orEmpty()
     val otros = porAutor.filter { it.first != yo }
@@ -164,7 +142,7 @@ private fun SeccionEstados() {
                         " · " + haceDesde(mias.maxOf { it.creadaEn }),
                     url = fotos[yo],
                     anillo = if (mias.isEmpty()) Anillo.AGREGAR else Anillo.VISTO,
-                    onClick = { if (mias.isEmpty()) componiendo = true else abiertoDe = yo },
+                    onClick = { if (mias.isEmpty()) puerta.crear() else puerta.ver(yo) },
                 )
             }
             if (recientes.isNotEmpty()) {
@@ -175,7 +153,7 @@ private fun SeccionEstados() {
                         detalle = haceDesde(suyas.maxOf { it.creadaEn }),
                         url = fotos[autor],
                         anillo = Anillo.NUEVO,
-                        onClick = { abiertoDe = autor },
+                        onClick = { puerta.ver(autor) },
                     )
                 }
             }
@@ -187,7 +165,7 @@ private fun SeccionEstados() {
                         detalle = haceDesde(suyas.maxOf { it.creadaEn }),
                         url = fotos[autor],
                         anillo = Anillo.VISTO,
-                        onClick = { abiertoDe = autor },
+                        onClick = { puerta.ver(autor) },
                     )
                 }
             }
@@ -205,7 +183,7 @@ private fun SeccionEstados() {
         }
 
         ExtendedFloatingActionButton(
-            onClick = { componiendo = true },
+            onClick = { puerta.crear() },
             containerColor = Cian,
             contentColor = TextoSobreAcento,
             icon = { Icon(Icons.Filled.PhotoCamera, null) },
@@ -214,77 +192,10 @@ private fun SeccionEstados() {
         )
     }
 
-    abiertoDe?.let { autor ->
-        val suyas = historias.filter { it.autor == autor && it.conContenido }
-        VisorHistorias(
-            delAutor = autor,
-            historias = suyas,
-            miUsuario = yo,
-            onVista = { id -> ambito.launch { app.repo.verHistoria(id) } },
-            onRetirar = { id ->
-                ambito.launch {
-                    app.repo.retirarHistoria(id)
-                    if (suyas.size <= 1) abiertoDe = null
-                }
-            },
-            onVerQuienes = { id -> ambito.launch { vistasDeId = id; vistasDe = app.repo.vistasDeHistoria(id) } },
-            onDescargar = { id -> ambito.launch { app.repo.descargarArchivoDeHistoria(id) } },
-            onResponder = { id, texto ->
-                abiertoDe = null
-                ambito.launch {
-                    app.repo.responderHistoria(id, texto)
-                        .onFailure { aviso = it.message ?: "No se pudo responder." }
-                }
-            },
-            onCerrar = { abiertoDe = null },
-            onReaccionar = { id, emoji ->
-                ambito.launch {
-                    app.repo.responderHistoria(id, emoji)
-                        .onFailure { aviso = it.message ?: "No se pudo reaccionar." }
-                }
-            },
-            reaccionesDe = { id -> app.repo.reaccionesA(id) },
-            miReaccionDe = { id -> app.repo.miReaccionA(id) },
-        )
-    }
-
-    if (componiendo) {
-        EditorDeEstado(
-            publicando = publicando,
-            error = errorPublicar,
-            onPublicar = { nuevo ->
-                // El editor se cierra solo si salio bien: un fallo de red no
-                // puede costar la foto elegida ni lo que se escribio.
-                publicando = true
-                errorPublicar = null
-                ambito.launch {
-                    app.repo.publicarHistoria(nuevo.texto, nuevo.fondo, nuevo.medio, nuevo.renderizado, nuevo.menciones)
-                        .onSuccess { componiendo = false }
-                        .onFailure { errorPublicar = it.message ?: "No se pudo publicar." }
-                    publicando = false
-                }
-            },
-            onCerrar = { componiendo = false; errorPublicar = null },
-        )
-    }
-
-    vistasDe?.let { v ->
-        val reacciones by remember(vistasDeId) { app.repo.reaccionesA(vistasDeId) }.collectAsState(emptyMap())
-        HojaVistasHistoria(vistas = v, onCerrar = { vistasDe = null }, reacciones = reacciones)
-    }
-
-    aviso?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { aviso = null },
-            containerColor = BgElev,
-            title = { Text("No se pudo", color = TextoPrimario) },
-            text = { Text(msg, color = TextoSecundario) },
-            confirmButton = { TextButton(onClick = { aviso = null }) { Text("Entendido", color = Cian) } },
-        )
-    }
+    // El visor, el editor con su borrador y "quien lo vio": los mismos que
+    // abre la barra de la lista de chats. Ver `PuertaEstados`.
+    CapaEstados(puerta, historias, yo)
 }
-
-private enum class Anillo { NUEVO, VISTO, AGREGAR }
 
 /**
  * "hace 3 h" desde una hora del servidor. `haceCuanto` recibe lo TRANSCURRIDO,
@@ -310,38 +221,7 @@ private fun FilaEstado(
             .semantics(mergeDescendants = true) { contentDescription = "$nombre, $detalle" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .border(
-                        width = if (anillo == Anillo.NUEVO) 2.5.dp else 1.dp,
-                        color = when (anillo) {
-                            Anillo.NUEVO -> Cian
-                            Anillo.VISTO -> Slate.copy(alpha = 0.6f)
-                            Anillo.AGREGAR -> Slate.copy(alpha = 0.35f)
-                        },
-                        shape = CircleShape,
-                    )
-                    .padding(3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Avatar(nombre = nombre, url = url, tamano = 50.dp)
-            }
-            if (anillo == Anillo.AGREGAR) {
-                Box(
-                    Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Cian)
-                        .border(2.dp, BgBase, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Add, null, tint = TextoSobreAcento, modifier = Modifier.size(13.dp))
-                }
-            }
-        }
+        AvatarConAnillo(nombre = nombre, url = url, anillo = anillo)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(nombre, color = TextoPrimario, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -137,6 +137,13 @@ class Repositorio(
 
     private val TAG = "Repo"
 
+    /**
+     * Los borradores de estados: solo en este telefono. Ver `BorradoresEstado`.
+     * Viven aqui para que cerrar sesion y cambiar de cuenta los borren junto
+     * con el historial.
+     */
+    val borradores by lazy { AlmacenBorradores(contexto, dao) }
+
     /** Clave del tono de piel en `ajuste_local`. */
     private val CLAVE_TONO = "tono_piel"
 
@@ -6207,6 +6214,8 @@ class Repositorio(
         dao.borrarBalizas()
         dao.borrarBalizasEnviadas()
         miBaliza.borrar()
+        // Un borrador de estado es lo que la otra cuenta todavia no publico.
+        borradores.borrarTodo()
     }
 
     /**
@@ -6610,6 +6619,8 @@ class Repositorio(
         dao.borrarBalizas()
         dao.borrarBalizasEnviadas()
         miBaliza.borrar()
+        // Los borradores de estados son de esta cuenta, igual que el historial.
+        borradores.borrarTodo()
         bloqueadosCerca.edit().clear().apply()
         // Los atajos y el widget hablan de esta cuenta.
         Atajos.borrarTodos(contexto)

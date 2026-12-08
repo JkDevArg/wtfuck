@@ -45,6 +45,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,8 +152,31 @@ fun ChatsPantalla(
     }
     val contextoLista = LocalContext.current
 
-    // Los estados (modulo O) ya no viven aqui: se mudaron a la pestaña
-    // Social. Ver `SocialPantalla`.
+    // Los estados (modulo O) tienen su pantalla en Social. Aqui vuelven solo
+    // como la barra de arriba, y se puede apagar: ver `Ajustes.barraEstados`.
+    // Apagada, ni se consulta la base ni se le pregunta nada al servidor.
+    val conBarra = app.ajustes.barraEstados
+    val yo = app.sesion.username.orEmpty()
+    val puertaEstados = rememberPuertaEstados()
+    val flujoHistorias = remember(conBarra) {
+        if (conBarra) app.repo.historias() else kotlinx.coroutines.flow.flowOf(emptyList())
+    }
+    // Arranca con lo ultimo que vio la barra y no con una lista vacia: al
+    // volver a la pestaña, la lista se compondria un instante sin barra, la
+    // posicion guardada caeria un chat mas abajo y la barra llegaria despues.
+    val historias by flujoHistorias.collectAsStateWithLifecycle(
+        if (conBarra) historiasDeLaBarra.takeIf { it.first == yo }?.second.orEmpty() else emptyList()
+    )
+    SideEffect { if (conBarra) historiasDeLaBarra = yo to historias }
+    LaunchedEffect(conBarra) {
+        if (conBarra && tocaSincronizarBarra(ultimaSincronizacionBarra, System.currentTimeMillis())) {
+            ultimaSincronizacionBarra = System.currentTimeMillis()
+            app.repo.sincronizarHistorias()
+        }
+    }
+    // Los borradores de estados vencidos se van aunque nadie abra el editor.
+    // `podar` se limita solo a una vez por hora.
+    LaunchedEffect(Unit) { app.repo.borradores.podar() }
 
     var verArchivados by rememberSaveable { mutableStateOf(false) }
     // Empujar la copia de seguridad: la unica red real contra perder el
@@ -210,6 +234,20 @@ fun ChatsPantalla(
     }
     val perfil by app.repo.miPerfil.collectAsStateWithLifecycle()
 
+    // La barra se arma aqui y no dentro del item: sin estados vivos sale al
+    // instante (`FilaBarra.VACIA`) sin recorrer los chats, y con estados
+    // recorre la lista una vez por cambio, no por fotograma. Ver `BarraEstados`.
+    val filaBarra = remember(historias, activos, perfil?.avatarVersion, yo) {
+        if (historias.isEmpty()) FilaBarra.VACIA
+        else filaBarraEstados(
+            historias = historias,
+            yo = yo,
+            ahora = System.currentTimeMillis(),
+            nombres = nombresDeAutores(activos),
+            fotos = fotosDeAutores(activos, yo, perfil?.avatarVersion),
+        )
+    }
+
     var mostrarNueva by remember { mutableStateOf(false) }
     var menuAbierto by remember { mutableStateOf(false) }
     var accionesDe by remember { mutableStateOf<ChatFila?>(null) }
@@ -219,6 +257,26 @@ fun ChatsPantalla(
     var denunciando by remember { mutableStateOf<ChatFila?>(null) }
     var enviandoDenuncia by remember { mutableStateOf(false) }
     var denunciaHecha by remember { mutableStateOf(false) }
+
+    // Solo en la vista principal: dentro de Archivados, de una carpeta, de un
+    // filtro o de una busqueda se esta buscando algo concreto, y la barra
+    // seria ruido encima de eso.
+    val barraEnLista = conBarra && filaBarra.visible && !verArchivados && busqueda.isBlank() &&
+        carpetaSel == null && filtro == Filtro.TODOS
+    val listaChats = rememberLazyListState()
+    // La barra aparece ARRIBA de lo que ya se esta viendo -los estados llegan
+    // medio segundo despues que los chats, o alguien publica con la lista
+    // abierta- y la lista conserva su posicion por clave: quien estaba
+    // arriba del todo se quedaba mirando el primer chat con la barra tapada
+    // por encima. Si estaba arriba, se sube a mostrarla; si habia bajado, no
+    // se le mueve la lista bajo el dedo.
+    LaunchedEffect(barraEnLista) {
+        if (!barraEnLista) return@LaunchedEffect
+        withFrameNanos { }
+        if (listaChats.firstVisibleItemIndex <= 1 && listaChats.firstVisibleItemScrollOffset == 0) {
+            listaChats.scrollToItem(0)
+        }
+    }
 
     /**
      * Los chats marcados. Vacio = modo normal.
@@ -578,6 +636,7 @@ fun ChatsPantalla(
             )
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listaChats,
                 // Hueco al final para el boton flotante.
                 //
                 // Sin esto la ultima conversacion queda DEBAJO del boton
@@ -586,6 +645,18 @@ fun ChatsPantalla(
                 // llega hasta abajo.
                 contentPadding = PaddingValues(bottom = 88.dp),
             ) {
+                if (barraEnLista) {
+                    item(key = "barra-estados", contentType = "barra-estados") {
+                        BarraEstados(
+                            fila = filaBarra,
+                            miNombre = perfil?.nombreMostrado?.ifBlank { null } ?: yo,
+                            onMiEstado = { puertaEstados.ver(yo) },
+                            onNuevo = { puertaEstados.crear() },
+                            onAbrir = { puertaEstados.ver(it) },
+                        )
+                        HorizontalDivider(color = Slate.copy(alpha = 0.25f))
+                    }
+                }
                 if (avisoCopia && busqueda.isBlank()) {
                     item {
                         Surface(
@@ -698,6 +769,10 @@ fun ChatsPantalla(
         }
       }
     }
+
+    // El visor, el editor con su borrador y "quien lo vio", los mismos de
+    // Social. Sin barra no hay desde donde abrirlos, y no se componen.
+    if (conBarra) CapaEstados(puertaEstados, historias, yo)
 
     if (hojaCarpetas) HojaCarpetas(onCerrar = { hojaCarpetas = false })
     if (verDestacados) {

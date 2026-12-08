@@ -208,6 +208,24 @@ class Ajustes(private val ctx: Context) {
         p.edit().putBoolean("vistas_previas", v).apply()
     }
 
+    /**
+     * La barra de estados arriba de la lista de chats. Ver `BarraEstados`.
+     *
+     * Nace ENCENDIDA, que es lo que se pidio, pero es un ajuste porque ya hubo
+     * quien pidio lo contrario: los estados se habian ido a la pestaña Social
+     * justamente porque empujaban las conversaciones hacia abajo. Quien solo
+     * quiere chats en la lista la apaga, y los estados siguen en Social.
+     *
+     * `mutableStateOf` como el tema: apagarla tiene que quitarla en el acto.
+     */
+    var barraEstados by mutableStateOf(p.getBoolean("barra_estados", true))
+        private set
+
+    fun fijarBarraEstados(v: Boolean) {
+        barraEstados = v
+        p.edit().putBoolean("barra_estados", v).apply()
+    }
+
     var velocidadAudio: Float
         get() = p.getFloat("velocidad_audio", 1f)
         set(v) = p.edit().putFloat("velocidad_audio", v).apply()
