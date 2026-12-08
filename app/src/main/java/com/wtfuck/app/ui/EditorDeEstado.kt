@@ -75,7 +75,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.wtfuck.app.datos.AUDIO_ESTADO_MAX_MS
+import com.wtfuck.app.datos.BorradorEstado
 import com.wtfuck.app.datos.Capa
 import com.wtfuck.app.datos.EdicionFoto
 import com.wtfuck.app.datos.Encuadre
@@ -102,6 +106,34 @@ data class EstadoNuevo(
     /** A quien se menciona. Ver `EnEstados`. */
     val menciones: List<String> = emptyList(),
 )
+
+/**
+ * Lo que tiene el editor en este momento, para guardarlo como borrador. Cada
+ * modo lo pisa entero al cambiar algo: lo que no usa queda vacio.
+ */
+private class ContenidoVivo {
+    var texto = ""
+    var fondo = ""
+    var medio = ""
+    var rutaMedio = ""
+    var edicion: EdicionFoto? = null
+
+    fun poner(
+        texto: String = "",
+        fondo: String = "",
+        medio: String = "",
+        rutaMedio: String = "",
+        edicion: EdicionFoto? = null,
+    ) {
+        this.texto = texto
+        this.fondo = fondo
+        this.medio = medio
+        this.rutaMedio = rutaMedio
+        this.edicion = edicion
+    }
+
+    fun vaciar() = poner()
+}
 
 private enum class ModoEditor(val etiqueta: String, val icono: ImageVector) {
     TEXTO("Texto", Icons.Filled.TextFields),
@@ -132,6 +164,18 @@ private enum class ModoEditor(val etiqueta: String, val icono: ImageVector) {
  *
  * El editor no se cierra al publicar: lo cierra quien lo abrio cuando sale
  * bien. Un fallo de red no puede costar la edicion entera.
+ *
+ * ## Borradores
+ *
+ * Con [onGuardarBorrador], salir sin publicar ofrece guardar lo hecho como
+ * borrador -solo en este telefono, ver `BorradoresEstado`- y [borrador], si
+ * llega, es desde donde se retoma: el modo, el texto o el pie, el fondo, el
+ * archivo, la edicion de la foto y las menciones.
+ *
+ * Tambien se guarda solo cuando la app pasa al fondo con el editor abierto:
+ * el sistema puede matar el proceso ahi -pasa al abrir la camara en un
+ * telefono con poca memoria- y entonces no habria salida en la que
+ * preguntar.
  */
 @Composable
 fun EditorDeEstado(
@@ -139,13 +183,31 @@ fun EditorDeEstado(
     error: String?,
     onPublicar: (EstadoNuevo) -> Unit,
     onCerrar: () -> Unit,
+    /** El id con el que se guarda el borrador de esta vuelta del editor. */
+    borradorId: String = "",
+    /** El borrador desde el que se retoma, o null para empezar de cero. */
+    borrador: BorradorEstado? = null,
+    /** Guardar lo hecho como borrador. Null = este editor no guarda borradores. */
+    onGuardarBorrador: ((BorradorEstado) -> Unit)? = null,
+    /** Tirar el borrador de esta vuelta, si se llego a guardar. */
+    onDescartarBorrador: () -> Unit = {},
 ) {
-    var modo by remember { mutableStateOf(ModoEditor.FOTO) }
+    var modo by remember {
+        mutableStateOf(ModoEditor.entries.firstOrNull { it.name == borrador?.modo } ?: ModoEditor.FOTO)
+    }
     // Las menciones valen para cualquier modo: se eligen arriba y se agregan
     // a lo que entregue el editor que sea.
-    var menciones by remember { mutableStateOf(emptyList<String>()) }
+    var menciones by remember { mutableStateOf(borrador?.menciones.orEmpty()) }
     var eligiendoMenciones by remember { mutableStateOf(false) }
     val publicar: (EstadoNuevo) -> Unit = { onPublicar(it.copy(menciones = menciones)) }
+
+    // Desde donde arranca el modo actual: el borrador, solo la primera vez.
+    // Cambiar de modo descarta lo del anterior, y volver no lo resucita.
+    var inicial by remember { mutableStateOf(borrador) }
+    // Lo que hay ahora en el editor, para guardarlo. No es estado de Compose a
+    // proposito: cambia con cada gesto sobre la foto, y solo se LEE al
+    // guardar. Como estado, recompondria el editor entero en cada fotograma.
+    val vivo = remember { ContenidoVivo() }
 
     // Si ya hay algo hecho, salir pregunta. Atras por reflejo -o el gesto de
     // volver del sistema- se llevaba la foto encuadrada, los filtros y los
@@ -154,6 +216,32 @@ fun EditorDeEstado(
     var confirmarSalir by remember { mutableStateOf(false) }
     val intentarCerrar: () -> Unit = { if (hayTrabajo && !publicando) confirmarSalir = true else if (!publicando) onCerrar() }
     val marcar: () -> Unit = { hayTrabajo = true }
+
+    fun comoBorrador(): BorradorEstado = BorradorEstado(
+        id = borradorId,
+        modo = modo.name,
+        texto = vivo.texto,
+        fondo = vivo.fondo,
+        medio = vivo.medio,
+        rutaMedio = vivo.rutaMedio,
+        edicion = vivo.edicion,
+        menciones = menciones,
+    )
+
+    // Al pasar al fondo, se guarda solo. Ver el KDoc: es la unica salida que
+    // no avisa.
+    val publicandoAhora by rememberUpdatedState(publicando)
+    val duenio = LocalLifecycleOwner.current
+    DisposableEffect(duenio, onGuardarBorrador) {
+        val guardar = onGuardarBorrador
+        val o = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_STOP && guardar != null && hayTrabajo && !publicandoAhora) {
+                guardar(comoBorrador())
+            }
+        }
+        duenio.lifecycle.addObserver(o)
+        onDispose { duenio.lifecycle.removeObserver(o) }
+    }
 
     Dialog(
         onDismissRequest = intentarCerrar,
@@ -209,18 +297,84 @@ fun EditorDeEstado(
                 }
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // Lo del borrador entra solo si es de ESTE modo.
+                    val desde = inicial?.takeIf { it.modo == modo.name }
+                    val medioInicial = desde?.medio?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                     when (modo) {
-                        ModoEditor.TEXTO -> EditorTexto(publicando, error, publicar, marcar)
+                        ModoEditor.TEXTO -> EditorTexto(
+                            publicando, error, publicar, marcar,
+                            textoInicial = desde?.texto.orEmpty(),
+                            fondoInicial = desde?.fondo.orEmpty(),
+                            onCambio = { t, f -> vivo.poner(texto = t, fondo = f) },
+                        )
                         ModoEditor.FOTO -> EditorFoto(
                             publicando, error, marcar,
                             onListo = { uri, renderizado, pie -> publicar(EstadoNuevo(pie, "", uri, renderizado)) },
+                            fotoInicial = medioInicial,
+                            pieInicial = desde?.texto.orEmpty(),
+                            // La edicion va con SU foto: si el archivo se perdio,
+                            // aplicarla a otra foto la dejaria mal encuadrada.
+                            edicionInicial = desde?.edicion?.takeIf { medioInicial != null },
+                            onCambio = { uri, edicion, pie ->
+                                vivo.poner(texto = pie, medio = uri?.toString().orEmpty(), edicion = edicion)
+                            },
                         )
-                        ModoEditor.VIDEO -> EditorVideo(publicando, error, publicar, marcar)
-                        ModoEditor.AUDIO -> EditorAudio(publicando, error, publicar, marcar)
+                        ModoEditor.VIDEO -> EditorVideo(
+                            publicando, error, publicar, marcar,
+                            videoInicial = medioInicial,
+                            pieInicial = desde?.texto.orEmpty(),
+                            onCambio = { uri, pie -> vivo.poner(texto = pie, medio = uri?.toString().orEmpty()) },
+                        )
+                        ModoEditor.AUDIO -> EditorAudio(
+                            publicando, error, publicar, marcar,
+                            grabadoInicial = desde?.rutaMedio?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() },
+                            fondoInicial = desde?.fondo.orEmpty(),
+                            pieInicial = desde?.texto.orEmpty(),
+                            onCambio = { archivo, f, pie ->
+                                vivo.poner(
+                                    texto = pie, fondo = f,
+                                    medio = archivo?.let { Uri.fromFile(it).toString() }.orEmpty(),
+                                    rutaMedio = archivo?.path.orEmpty(),
+                                )
+                            },
+                        )
                     }
                 }
 
-                if (confirmarSalir) {
+                if (confirmarSalir && onGuardarBorrador != null) {
+                    AlertDialog(
+                        // Tocar fuera es "me arrepenti": se sigue editando.
+                        onDismissRequest = { confirmarSalir = false },
+                        containerColor = BgElev,
+                        title = { Text("¿Guardar como borrador?", color = TextoPrimario) },
+                        text = {
+                            Text(
+                                "Queda solo en este teléfono, hasta 7 días. La próxima vez que " +
+                                    "abras el editor podrás retomarlo.",
+                                color = TextoSecundario,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirmarSalir = false
+                                onGuardarBorrador(comoBorrador())
+                                onCerrar()
+                            }) { Text("Guardar", color = Cian) }
+                        },
+                        dismissButton = {
+                            Row {
+                                TextButton(onClick = {
+                                    confirmarSalir = false
+                                    onDescartarBorrador()
+                                    onCerrar()
+                                }) { Text("Descartar", color = Coral) }
+                                TextButton(onClick = { confirmarSalir = false }) {
+                                    Text("Seguir", color = TextoSecundario)
+                                }
+                            }
+                        },
+                    )
+                } else if (confirmarSalir) {
                     AlertDialog(
                         onDismissRequest = { confirmarSalir = false },
                         containerColor = BgElev,
@@ -250,7 +404,11 @@ fun EditorDeEstado(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(enabled = !publicando) {
                                     // Cambiar de modo descarta lo del modo anterior.
-                                    if (m != modo) hayTrabajo = false
+                                    if (m != modo) {
+                                        hayTrabajo = false
+                                        inicial = null
+                                        vivo.vaciar()
+                                    }
                                     modo = m
                                 }
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -388,9 +546,21 @@ private fun archivoTemporal(ctx: android.content.Context, extension: String): Fi
 // ============================================================
 
 @Composable
-private fun EditorTexto(publicando: Boolean, error: String?, onPublicar: (EstadoNuevo) -> Unit, onTrabajo: () -> Unit) {
-    var texto by remember { mutableStateOf("") }
-    var fondo by remember { mutableStateOf(FONDOS_HISTORIA.first()) }
+private fun EditorTexto(
+    publicando: Boolean,
+    error: String?,
+    onPublicar: (EstadoNuevo) -> Unit,
+    onTrabajo: () -> Unit,
+    textoInicial: String = "",
+    fondoInicial: String = "",
+    /** Cada cambio, para el borrador. */
+    onCambio: (texto: String, fondo: String) -> Unit = { _, _ -> },
+) {
+    var texto by remember { mutableStateOf(textoInicial.take(TOPE_TEXTO_HISTORIA)) }
+    // Un fondo que ya no se ofrece cae al primero: el borrador es de otra
+    // version de la app.
+    var fondo by remember { mutableStateOf(fondoInicial.takeIf { it in FONDOS_HISTORIA } ?: FONDOS_HISTORIA.first()) }
+    SideEffect { onCambio(texto, fondo) }
 
     Column(Modifier.fillMaxSize()) {
         MarcoVertical(Modifier.weight(1f).padding(horizontal = 12.dp), fondo = colorDeFondo(fondo)) { _, _ ->
@@ -480,11 +650,19 @@ internal fun EditorFoto(
     ladoSalida: Int = Lienzo.ALTO,
     /** Sin campo de pie: un "ver una vez" no lo lleva. Ver `CargaAdjunto.unaVez`. */
     conPie: Boolean = true,
+    /**
+     * La edicion con la que arranca [fotoInicial]: la de un borrador. Se
+     * aplica una vez, cuando la foto termina de cargar.
+     */
+    edicionInicial: EdicionFoto? = null,
+    /** Cada cambio -foto, edicion, pie-, para el borrador. */
+    onCambio: ((Uri?, EdicionFoto, String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
     var proporcion by remember { mutableStateOf(proporciones.first()) }
     var origen by remember { mutableStateOf(fotoInicial) }
+    var pendiente by remember { mutableStateOf(edicionInicial) }
 
     var foto by remember { mutableStateOf<Bitmap?>(null) }
     var miniatura by remember { mutableStateOf<Bitmap?>(null) }
@@ -516,11 +694,28 @@ internal fun EditorFoto(
                     val lado = 160f / maxOf(b.width, b.height)
                     Bitmap.createScaledBitmap(b, (b.width * lado).toInt().coerceAtLeast(1), (b.height * lado).toInt().coerceAtLeast(1), true)
                 }
-                edicion = EdicionFoto()
+                val previa = pendiente
+                pendiente = null
+                edicion = if (previa == null) EdicionFoto() else {
+                    // Retomando un borrador. Los stickers propios se cargan de
+                    // su archivo; si alguno se borro de la bandeja, esa capa
+                    // se cae en vez de dibujarse como un hueco.
+                    val rutas = previa.capas.filterIsInstance<Capa.Sticker>().map { it.ruta }.filter { it.isNotBlank() }.distinct()
+                    val cargados = withContext(Dispatchers.IO) {
+                        rutas.mapNotNull { r -> runCatching { BitmapFactory.decodeFile(r) }.getOrNull()?.let { r to it } }.toMap()
+                    }
+                    stickers = stickers + cargados
+                    val capas = previa.capas.filter { it !is Capa.Sticker || it.ruta.isBlank() || it.ruta in cargados }
+                    val p = proporcion.efectiva(b.width, b.height, previa.giro)
+                    Encuadre.acotar(b.width, b.height, previa.copy(capas = capas), 1000f, 1000f / p)
+                }
             }
             cargando = false
         }
     }
+    // Mientras la foto del borrador carga, lo que hay es la edicion PENDIENTE:
+    // guardar en ese medio segundo no puede perderla.
+    SideEffect { onCambio?.invoke(origen, pendiente ?: edicion, pie) }
 
     val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) abrir(uri)
@@ -954,9 +1149,19 @@ private fun HojaStickersDeEstado(onCerrar: () -> Unit, onEmoji: (String) -> Unit
 // ============================================================
 
 @Composable
-private fun EditorVideo(publicando: Boolean, error: String?, onPublicar: (EstadoNuevo) -> Unit, onTrabajo: () -> Unit) {
-    var video by remember { mutableStateOf<Uri?>(null) }
-    var pie by remember { mutableStateOf("") }
+private fun EditorVideo(
+    publicando: Boolean,
+    error: String?,
+    onPublicar: (EstadoNuevo) -> Unit,
+    onTrabajo: () -> Unit,
+    videoInicial: Uri? = null,
+    pieInicial: String = "",
+    /** Cada cambio, para el borrador. */
+    onCambio: (Uri?, String) -> Unit = { _, _ -> },
+) {
+    var video by remember { mutableStateOf(videoInicial) }
+    var pie by remember { mutableStateOf(pieInicial.take(200)) }
+    SideEffect { onCambio(video, pie) }
     val elegir = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) { video = uri; onTrabajo() }
     }
@@ -1016,16 +1221,46 @@ private fun EditorVideo(publicando: Boolean, error: String?, onPublicar: (Estado
 // ============================================================
 
 @Composable
-private fun EditorAudio(publicando: Boolean, error: String?, onPublicar: (EstadoNuevo) -> Unit, onTrabajo: () -> Unit) {
+private fun EditorAudio(
+    publicando: Boolean,
+    error: String?,
+    onPublicar: (EstadoNuevo) -> Unit,
+    onTrabajo: () -> Unit,
+    /** La grabacion de un borrador. */
+    grabadoInicial: File? = null,
+    fondoInicial: String = "",
+    pieInicial: String = "",
+    /** Cada cambio, para el borrador. */
+    onCambio: (File?, String, String) -> Unit = { _, _, _ -> },
+) {
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
     val grabadora = remember { Grabadora(ctx) }
     var grabando by remember { mutableStateOf(false) }
-    var grabado by remember { mutableStateOf<File?>(null) }
+    var grabado by remember { mutableStateOf(grabadoInicial) }
     var ms by remember { mutableLongStateOf(0L) }
     var nivel by remember { mutableFloatStateOf(0f) }
-    var fondo by remember { mutableStateOf(FONDOS_HISTORIA[1]) }
-    var pie by remember { mutableStateOf("") }
+    var fondo by remember { mutableStateOf(fondoInicial.takeIf { it in FONDOS_HISTORIA } ?: FONDOS_HISTORIA[1]) }
+    var pie by remember { mutableStateOf(pieInicial.take(200)) }
+    // Mientras graba no hay archivo que guardar todavia: lo que valga sera lo
+    // que quede al detener.
+    SideEffect { onCambio(grabado.takeIf { !grabando }, fondo, pie) }
+    // La duracion de una grabacion retomada se mide del archivo: la del
+    // borrador seria otro dato que se puede desincronizar.
+    LaunchedEffect(grabadoInicial) {
+        val f = grabadoInicial ?: return@LaunchedEffect
+        ms = withContext(Dispatchers.IO) {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(f.path)
+                r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            } catch (_: Exception) {
+                0L
+            } finally {
+                runCatching { r.release() }
+            }
+        }
+    }
     var aviso by remember { mutableStateOf<String?>(null) }
     var reproduciendo by remember { mutableStateOf(false) }
     var reproductor by remember { mutableStateOf<android.media.MediaPlayer?>(null) }

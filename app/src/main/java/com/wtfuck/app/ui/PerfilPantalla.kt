@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -636,7 +637,9 @@ fun PerfilPantalla(
             containerColor = BgElev,
             title = { Text("Apariencia", color = TextoPrimario) },
             text = {
-                Column {
+                // Con scroll: con la barra de estados ya no entra entero en
+                // un telefono chico, y lo de abajo quedaba cortado sin aviso.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Tema.entries.forEach { t ->
                         Row(
                             Modifier
@@ -756,6 +759,42 @@ fun PerfilPantalla(
                                 )
                             }
                         }
+                    }
+
+                    // La barra de estados es de la lista de chats, y como se
+                    // ve la lista es apariencia: va aqui y no en Privacidad.
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = app.ajustes.barraEstados,
+                                role = androidx.compose.ui.semantics.Role.Switch,
+                                onValueChange = { app.ajustes.fijarBarraEstados(it) },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Estados arriba de los chats", color = TextoPrimario)
+                            Text(
+                                "La barra con los estados de tus contactos. Aparece solo cuando " +
+                                    "alguien publicó algo; apagada, siguen en Social.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextoTerciario,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = app.ajustes.barraEstados,
+                            onCheckedChange = null,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = TextoSobreAcento,
+                                checkedTrackColor = Cian,
+                                uncheckedThumbColor = TextoTerciario,
+                                uncheckedTrackColor = BgElev,
+                                uncheckedBorderColor = Slate,
+                            ),
+                        )
                     }
                 }
             },

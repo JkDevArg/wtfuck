@@ -53,6 +53,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -73,8 +76,9 @@ import java.io.File
 /**
  * Modulo O · La interfaz de las historias.
  *
- * Tres piezas: la fila de anillos arriba de la lista de chats, el visor a
- * pantalla completa, y el compositor.
+ * La barra de anillos de arriba de la lista de chats y el visor a pantalla
+ * completa. El editor esta en `EditorDeEstado`; lo que los une -abrir el
+ * visor, ofrecer el borrador, publicar- esta en `PuertaEstados`.
  */
 
 /** Cuanto dura una historia de texto en pantalla antes de pasar sola. */
@@ -106,125 +110,263 @@ fun autoresConHistorias(
         )
 
 /**
- * La fila de arriba de la lista de chats.
+ * Una persona en la barra de estados: lo que hace falta para dibujarla y nada
+ * mas. `@Immutable` y con `equals` de dato -ver [FilaBarra]-.
+ */
+@Immutable
+data class EntradaBarra(
+    val autor: String,
+    /** Lo que se lee debajo del anillo: mi alias si la tengo agendada, si no su usuario. */
+    val nombre: String,
+    val url: String?,
+    val sinVer: Boolean,
+    val cuantas: Int,
+    /** El mas reciente de sus estados: ordena la barra. */
+    val ultimo: Long,
+)
+
+/**
+ * La barra entera, ya ordenada.
+ *
+ * `@Immutable` y data class a proposito: la lista de chats se recompone con
+ * cada mensaje que llega, y la barra solo tiene que repintarse si cambio algo
+ * suyo. Con igualdad de dato, una barra igual a la anterior se salta entera.
+ */
+@Immutable
+data class FilaBarra(
+    /** Cuantos estados mios siguen vivos. */
+    val mios: Int = 0,
+    val miUrl: String? = null,
+    val otros: List<EntradaBarra> = emptyList(),
+) {
+    /**
+     * **Sin estados de nadie, la barra no existe** -ni una linea-.
+     *
+     * Los estados ya se habian ido de la lista de chats porque empujaban las
+     * conversaciones hacia abajo, y una franja de 90 dp con un solo "+"
+     * adentro es exactamente eso, sin nada a cambio. Los mios solos tampoco la
+     * encienden: lo que la barra trae es lo nuevo de los demas, y los propios
+     * se miran y se crean en Social, igual que antes. En cuanto un contacto
+     * publica, aparece, con "Tu estado" primero para publicar desde ahi.
+     */
+    val visible: Boolean get() = otros.isNotEmpty()
+
+    companion object {
+        val VACIA = FilaBarra()
+    }
+}
+
+/**
+ * Arma la barra a partir de los estados de la base.
+ *
+ * Pura y fuera del composable para poder probarla: el orden es lo primero que
+ * se rompe sin darse cuenta.
+ *
+ * ## El orden
+ *
+ * Lo **no visto primero**, y dentro de cada grupo **lo mas reciente primero**:
+ * es la barra de Novedades de WhatsApp y la de Telegram, y no por copiarla. La
+ * pregunta que contesta la barra es "¿que hay de nuevo?", y lo nuevo al final
+ * de una fila que se sale de la pantalla no se ve. El usuario como ultimo
+ * desempate deja el orden fijo entre dos que publicaron en el mismo instante.
+ *
+ * Usa [autoresConHistorias] para filtrar y agrupar: la regla de que lo que no
+ * se puede abrir no se anuncia es la misma aqui que en Social.
+ *
+ * `ahora` filtra lo vencido aunque la consulta todavia no se haya rehecho: la
+ * lista de chats vive horas abierta, y un estado no puede seguir anunciado
+ * despues de sus 24 horas solo porque nadie volvio a preguntar.
+ */
+fun filaBarraEstados(
+    historias: List<HistoriaEnt>,
+    yo: String,
+    ahora: Long,
+    nombres: Map<String, String> = emptyMap(),
+    fotos: Map<String, String?> = emptyMap(),
+): FilaBarra {
+    if (historias.isEmpty()) return FilaBarra.VACIA
+    val porAutor = autoresConHistorias(historias.filter { it.expiraEn > ahora }, yo)
+    val mios = porAutor.firstOrNull { it.first == yo }?.second?.size ?: 0
+    val otros = porAutor
+        .filter { it.first != yo }
+        .map { (autor, suyas) ->
+            EntradaBarra(
+                autor = autor,
+                nombre = nombreEnBarra(nombres[autor] ?: autor),
+                url = fotos[autor],
+                sinVer = suyas.any { !it.vista },
+                cuantas = suyas.size,
+                ultimo = suyas.maxOf { it.creadaEn },
+            )
+        }
+        .sortedWith(
+            compareByDescending<EntradaBarra> { it.sinVer }
+                .thenByDescending { it.ultimo }
+                .thenBy { it.autor }
+        )
+    return FilaBarra(mios = mios, miUrl = fotos[yo], otros = otros)
+}
+
+/**
+ * El nombre bajo el anillo, saneado como cualquier campo corto: sin controles
+ * de direccion, que con un alias o un usuario raros podrian hacer que se lea
+ * otra cosa. Ver `ContenidoSeguro`.
+ */
+internal fun nombreEnBarra(nombre: String): String =
+    com.wtfuck.app.contenido.recortado(nombre.trim(), 40).first.trim().ifBlank { "?" }
+
+/**
+ * Cada cuanto la lista de chats le pregunta al servidor por los estados.
+ *
+ * El contenido llega solo por el buzon y la barra lo pinta sin preguntar
+ * nada; lo que trae la consulta es lo que no llega asi -los retirados, los
+ * vistos desde otro aparato-. Volver a la pestaña Chats diez veces en un
+ * minuto no justifica diez pares de peticiones.
+ */
+const val SINCRONIZAR_BARRA_CADA_MS = 60_000L
+
+/** Si ya toca volver a preguntar. Un reloj que fue para atras cuenta como "toca". */
+fun tocaSincronizarBarra(ultima: Long, ahora: Long, cada: Long = SINCRONIZAR_BARRA_CADA_MS): Boolean =
+    ultima <= 0L || ahora < ultima || ahora - ultima >= cada
+
+/** Como se ve el anillo de un estado. */
+enum class Anillo {
+    /** Hay algo sin ver: grueso y de color. */
+    NUEVO,
+    /** Ya se vio todo: fino y apagado. */
+    VISTO,
+    /** No hay nada todavia: casi invisible, con el "+" en la esquina. */
+    AGREGAR,
+}
+
+/**
+ * El avatar con el anillo de estado. Lo usan la barra de la lista de chats y
+ * las filas de Social: un solo dibujo para que "hay algo sin ver" se lea igual
+ * en los dos sitios.
+ */
+@Composable
+fun AvatarConAnillo(
+    nombre: String,
+    url: String?,
+    anillo: Anillo,
+    tamano: Dp = 56.dp,
+    /** El "+" de la esquina. */
+    conMas: Boolean = anillo == Anillo.AGREGAR,
+    /** Si no es null, el "+" es un boton propio, aparte del avatar. */
+    onMas: (() -> Unit)? = null,
+) {
+    Box(contentAlignment = Alignment.BottomEnd) {
+        Box(
+            Modifier
+                .size(tamano)
+                .clip(CircleShape)
+                .border(
+                    width = if (anillo == Anillo.NUEVO) 2.5.dp else 1.dp,
+                    color = when (anillo) {
+                        Anillo.NUEVO -> Cian
+                        Anillo.VISTO -> Slate.copy(alpha = 0.6f)
+                        Anillo.AGREGAR -> Slate.copy(alpha = 0.35f)
+                    },
+                    shape = CircleShape,
+                )
+                .padding(3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Avatar(nombre = nombre, url = url, tamano = tamano - 6.dp)
+        }
+        if (conMas) {
+            // Como boton, la zona que se toca es mas grande que el circulo que
+            // se ve: 20 dp no se aciertan con el pulgar. Toma la esquina del
+            // avatar, que es donde cae el dedo al apuntarle al "+".
+            Box(
+                if (onMas == null) Modifier
+                else Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMas)
+                    .semantics { contentDescription = "Nuevo estado" },
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Cian)
+                        .border(2.dp, BgBase, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Add, null, tint = TextoSobreAcento, modifier = Modifier.size(13.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * La barra de estados de arriba de la lista de chats, como la de Novedades de
+ * WhatsApp o la de historias de Telegram.
  *
  * ## Por que se agrupa por autor
  *
  * Alguien que publica cinco cosas seguidas es **una** entrada, no cinco. La
- * fila no es una lista de historias: es una lista de personas que tienen algo
+ * barra no es una lista de estados: es una lista de personas que tienen algo
  * que contar, y abrir una abre todas las suyas en orden. Sin agrupar, una
  * persona activa empuja al resto fuera de la pantalla.
  *
- * ## El anillo
+ * ## "Tu estado" va primero, con el "+"
  *
- * Lleno mientras quede algo sin ver, apagado cuando ya se vio todo. Es la unica
- * senal que distingue "hay algo nuevo" de "ya lo viste", y por eso el orden
- * tambien pone primero lo no visto: sin eso, lo nuevo se pierde al final de una
- * fila larga.
+ * Publicar vive en la barra y no en un menu: es la accion que hace que haya
+ * barra. Si ya tengo estados, tocar el avatar los abre y el "+" de la esquina
+ * crea otro -un boton aparte, como en WhatsApp-; si no tengo, cualquier toque
+ * crea.
  *
- * ## Lo que no se puede abrir no se anuncia
+ * ## Rendimiento
  *
- * Una historia cuyo sobre no llego no se puede dibujar: la pantalla solo puede
- * decir "no se pudo descifrar". Anunciarla en la fila es prometer algo que al
- * tocarlo no esta, y encima dura 24 horas.
- *
- * Asi que un autor entra en la fila solo si tiene **al menos una** historia con
- * contenido. Se elige ocultar y no mostrar en gris porque el caso normal no es
- * un fallo permanente: el sobre y el metadato llegan por caminos distintos y
- * cualquiera puede llegar primero, asi que lo habitual es que falte medio
- * segundo. Encender la entrada cuando llega el sobre se ve bien; apagarla
- * despues de haberla anunciado, no.
+ * Va como un item de la lista de chats y se va con el scroll: no le quita
+ * altura a la lista una vez que se baja. Recibe una [FilaBarra] inmutable y se
+ * salta entera si no cambio, y es una `LazyRow`: veinte contactos con estado
+ * no componen veinte avatares que no se ven.
  */
 @Composable
-fun FilaHistorias(
-    historias: List<HistoriaEnt>,
-    miUsuario: String,
+fun BarraEstados(
+    fila: FilaBarra,
+    miNombre: String,
+    onMiEstado: () -> Unit,
+    onNuevo: () -> Unit,
     onAbrir: (String) -> Unit,
-    onPublicar: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val porAutor = remember(historias, miUsuario) { autoresConHistorias(historias, miUsuario) }
-
-    // **Sin historias, una linea. Con historias, la franja de circulos.**
-    //
-    // La franja mide 90 dp de alto y cuando no hay ninguna historia contiene
-    // un solo circulo con un "+", con el resto del ancho vacio. Eso es lo
-    // primero que se ve al abrir la app: una banda grande, casi toda hueca,
-    // por encima de las conversaciones. Se lee como un hueco de maquetado, no
-    // como una invitacion.
-    //
-    // No se esconde del todo, y esa fue la tentacion: esconderla dejaria las
-    // historias sin ninguna puerta visible -el boton "Nuevo" no las ofrece a
-    // proposito, para no duplicar caminos-. Una fila de una linea ocupa un
-    // tercio, sigue diciendo lo que hay detras, y desaparece sola en cuanto
-    // alguien publica algo.
-    if (porAutor.isEmpty()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onPublicar)
-                .padding(horizontal = 16.dp, vertical = 11.dp)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "Publicar una historia"
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, Cian.copy(alpha = 0.55f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Add, null, tint = Cian, modifier = Modifier.size(16.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "Publicar una historia",
-                color = TextoSecundario,
-                fontSize = 14.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                // "dura 24 h" y no "24 h" a secas.
-                //
-                // Esta alineado a la derecha, que en las filas de abajo es la
-                // columna de la HORA del ultimo mensaje -"Ayer", "Martes"-.
-                // Un "24 h" ahi se lee como una marca de tiempo. La palabra
-                // sobra en cualquier otro sitio y aqui es la que desambigua.
-                "dura 24 h",
-                color = TextoTerciario,
-                fontSize = 12.sp,
-            )
-        }
-        return
-    }
-
     LazyRow(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier.fillMaxWidth().padding(vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            // Publicar vive en la fila y no en un menu: es la accion que hace
-            // que la fila exista, y esconderla la deja vacia para siempre.
+        item(key = "yo", contentType = "yo") {
+            val tengo = fila.mios > 0
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(62.dp).clickable(onClick = onPublicar),
+                modifier = Modifier
+                    .width(64.dp)
+                    .clickable(onClick = if (tengo) onMiEstado else onNuevo)
+                    .semantics {
+                        contentDescription =
+                            if (tengo) "Tu estado: ${fila.mios} publicado" + (if (fila.mios == 1) "" else "s")
+                            else "Publicar un estado"
+                    },
             ) {
-                Box(
-                    Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(BgElev)
-                        .border(1.dp, Cian.copy(alpha = 0.55f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Add, null, tint = Cian, modifier = Modifier.size(24.dp))
-                }
-                Spacer(Modifier.height(6.dp))
+                AvatarConAnillo(
+                    nombre = miNombre,
+                    url = fila.miUrl,
+                    anillo = if (tengo) Anillo.VISTO else Anillo.AGREGAR,
+                    conMas = true,
+                    // Con estados propios, el "+" es un boton aparte: el
+                    // avatar ya abre los que hay.
+                    onMas = if (tengo) onNuevo else null,
+                )
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    "Publicar",
-                    color = TextoTerciario,
+                    "Tu estado",
+                    color = TextoSecundario,
                     fontSize = 11.sp,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -232,41 +374,28 @@ fun FilaHistorias(
             }
         }
 
-        items(porAutor, key = { it.first }) { (autor, suyas) ->
-            val sinVer = suyas.any { !it.vista }
-            val esMia = autor == miUsuario
-
+        items(fila.otros, key = { it.autor }, contentType = { "otro" }) { e ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(62.dp)
-                    .clickable { onAbrir(autor) }
-                    .semantics {
-                        contentDescription =
-                            if (esMia) "Tu historia" else "Historias de $autor"
+                    .width(64.dp)
+                    .clickable { onAbrir(e.autor) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Estados de ${e.nombre}" + if (e.sinVer) ", sin ver" else ""
                     },
             ) {
-                Box(
-                    Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        // El anillo: lleno mientras quede algo sin ver.
-                        .border(
-                            width = if (sinVer) 2.dp else 1.dp,
-                            color = if (sinVer) Cian else Slate.copy(alpha = 0.55f),
-                            shape = CircleShape,
-                        )
-                        .padding(3.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Avatar(nombre = autor, url = null, tamano = 50.dp)
-                }
-                Spacer(Modifier.height(6.dp))
+                AvatarConAnillo(
+                    nombre = e.nombre,
+                    url = e.url,
+                    anillo = if (e.sinVer) Anillo.NUEVO else Anillo.VISTO,
+                )
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    if (esMia) "Tu historia" else autor,
-                    color = if (sinVer) TextoPrimario else TextoTerciario,
+                    e.nombre,
+                    color = if (e.sinVer) TextoPrimario else TextoTerciario,
                     fontSize = 11.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
             }
