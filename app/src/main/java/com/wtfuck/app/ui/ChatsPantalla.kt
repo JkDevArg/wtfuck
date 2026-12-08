@@ -121,6 +121,7 @@ fun ChatsPantalla(
     var cercaAbierto by remember { mutableStateOf(false) }
     val cercaEstado by app.repo.cerca.estado.collectAsStateWithLifecycle()
     val ambito = rememberCoroutineScope()
+    val abridor = rememberAbridorDeDirectas()
     // Escanear el QR del enlace de alguien. Ver `HojaContactoPorEnlace`.
     var escaneandoEnlace by remember { mutableStateOf(false) }
     var enlaceLeido by remember { mutableStateOf<String?>(null) }
@@ -911,10 +912,10 @@ fun ChatsPantalla(
             grupoInicial = arrancarEnGrupo,
             onCerrar = { mostrarNueva = false },
             onDirecta = { usuario, duracion ->
-                ambito.launch {
-                    runCatching { app.repo.nuevaDirecta(usuario, duracion) }
-                        .onSuccess { mostrarNueva = false; onAbrir(it, "directa") }
-                        .onFailure { errorDialogo = it.message }
+                // Si esa persona tiene clave de usuario y no hay chat, el
+                // abridor la pide encima de este dialogo y reintenta.
+                abridor.abrir(usuario, duracion, alFallar = { errorDialogo = it }) {
+                    mostrarNueva = false; onAbrir(it, "directa")
                 }
             },
             onGrupo = { nombre, usuarios, duracion ->

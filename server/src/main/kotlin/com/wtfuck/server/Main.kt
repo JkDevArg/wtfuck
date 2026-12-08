@@ -549,7 +549,7 @@ fun Application.modulo() {
     }
     install(StatusPages) {
         exception<ErrorNegocio> { call, e ->
-            call.respond(HttpStatusCode.fromValue(e.codigo), ErrorResp(e.motivo))
+            call.respond(HttpStatusCode.fromValue(e.codigo), ErrorResp(e.motivo, e.tipo))
         }
         // Un cuerpo mal formado es culpa de quien llama, no del servidor.
         // Sin esto se devolvia 500 y parecia una caida nuestra.
@@ -799,6 +799,16 @@ fun Application.modulo() {
             EnlaceContacto.borrar(call.autenticar())
             call.respond(HttpStatusCode.NoContent)
         }
+
+        // --- Clave de usuario. Ver `ClavesDeUsuario` y V63. ------------------
+        // El GET dice solo SI esta activa: la clave no se puede devolver
+        // porque el servidor no la tiene, solo su hash.
+        get(RUTA_CLAVE_USUARIO) { call.respond(ClavesDeUsuario.estado(call.autenticar())) }
+        put(RUTA_CLAVE_USUARIO) {
+            val yo = call.autenticar()
+            call.respond(ClavesDeUsuario.fijar(yo, call.receive<ClaveUsuarioReq>().clave))
+        }
+        delete(RUTA_CLAVE_USUARIO) { call.respond(ClavesDeUsuario.quitar(call.autenticar())) }
         get("$RUTA_ENLACES/{codigo}") {
             val yo = call.autenticar()
             // El mismo cupo que buscar: es una forma de encontrar a alguien.
@@ -918,7 +928,7 @@ fun Application.modulo() {
         post(RUTA_DIRECTA) {
             val yo = call.autenticar()
             val req = call.receive<DirectaReq>()
-            call.respond(Repo.crearDirecta(yo, req.usernameDestino, req.duracionMs, req.enlace))
+            call.respond(Repo.crearDirecta(yo, req.usernameDestino, req.duracionMs, req.enlace, req.clave))
         }
 
         post(RUTA_NOTAS) { call.respond(Repo.notaParaMi(call.autenticar())) }

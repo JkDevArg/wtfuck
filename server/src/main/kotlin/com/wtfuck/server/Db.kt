@@ -100,6 +100,7 @@ object Db {
         60 to "/db/V60__delegacion_bot.sql",
         61 to "/db/V61__canal_oficial.sql",
         62 to "/db/V62__opiniones.sql",
+        63 to "/db/V63__clave_de_usuario.sql",
     )
 
     /**

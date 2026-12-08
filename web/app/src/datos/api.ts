@@ -2,9 +2,13 @@
 // el mismo servidor que la página, y en desarrollo Vite la pasa al servidor
 // local. Ver vite.config.ts y server/Web.kt.
 
-/** Un rechazo del servidor, con el motivo que manda en `{"motivo": ...}`. */
+/**
+ * Un rechazo del servidor, con el motivo que manda en `{"motivo": ...}`.
+ * `codigo` es el `ErrorResp.codigo` de Kotlin: viene solo en los rechazos que
+ * hay que distinguir de otro con el mismo HTTP, como `clave_requerida`.
+ */
 export class ErrorApi extends Error {
-  constructor(public estado: number, motivo: string) {
+  constructor(public estado: number, motivo: string, public codigo: string | null = null) {
     super(motivo);
   }
 }
@@ -41,8 +45,8 @@ export async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, c
   }
   if (!r.ok) {
     if (r.status === 401 && conSesion) alPerderSesion();
-    const motivo = (json as { motivo?: string } | null)?.motivo ?? `Error ${r.status}`;
-    throw new ErrorApi(r.status, motivo);
+    const cuerpo = json as { motivo?: string; codigo?: string | null } | null;
+    throw new ErrorApi(r.status, cuerpo?.motivo ?? `Error ${r.status}`, cuerpo?.codigo ?? null);
   }
   return json as T;
 }

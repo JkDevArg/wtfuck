@@ -127,6 +127,7 @@ fun PersonaPantalla(
 ) {
     val app = LocalContext.current.applicationContext as WtfuckApp
     val ambito = rememberCoroutineScope()
+    val abridor = rememberAbridorDeDirectas()
     val portapapeles = LocalClipboardManager.current
 
     var chat by remember { mutableStateOf<ConversacionEnt?>(null) }
@@ -193,14 +194,13 @@ fun PersonaPantalla(
     fun conConversacion(luego: (String) -> Unit) {
         val ya = chat?.id
         if (ya != null) { luego(ya); return }
-        ambito.launch {
-            runCatching { app.repo.nuevaDirecta(usuario) }
-                .onSuccess { id ->
-                    chat = app.repo.conversacion(id)
-                    suelto = null
-                    luego(id)
-                }
-                .onFailure { aviso = it.message }
+        // Si esa persona tiene clave de usuario y no hay chat, se pide aqui.
+        abridor.abrir(usuario, alFallar = { aviso = it }) { id ->
+            ambito.launch {
+                chat = app.repo.conversacion(id)
+                suelto = null
+                luego(id)
+            }
         }
     }
     val silenciado = c != null &&

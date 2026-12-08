@@ -614,6 +614,11 @@ data class DirectaReq(
      * cuenta no acepte solicitudes. Ver `EnlaceContacto`.
      */
     val enlace: String? = null,
+    /**
+     * La clave de usuario de [usernameDestino], si la tiene activa y todavia
+     * no hay un chat entre los dos. Ver `ClaveUsuario`. null = no la mando.
+     */
+    val clave: String? = null,
 )
 
 /** Mi enlace de contacto. `codigo` null = no tengo. */
@@ -1062,7 +1067,15 @@ sealed interface Bajada {
 }
 
 @Serializable
-data class ErrorResp(val motivo: String)
+data class ErrorResp(
+    val motivo: String,
+    /**
+     * Para los rechazos que el cliente tiene que distinguir de otro con el
+     * mismo HTTP, como `ClaveUsuario.ERROR_REQUERIDA`. null en el resto: el
+     * motivo es para la persona y el codigo para el programa.
+     */
+    val codigo: String? = null,
+)
 
 /** Base64 sin dependencias externas, disponible en JVM y Android (API 26+). */
 object Base64Util {

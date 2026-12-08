@@ -529,6 +529,11 @@ class Repositorio(
 
     fun tomarRespuestaPendiente(convId: String): MensajeEnt? = respuestasPendientes.remove(convId)
 
+    /** Lo mismo que hace [responderEnPrivado], cuando el chat se abrio pidiendo la clave. */
+    fun dejarRespuestaPendiente(convId: String, m: MensajeEnt) {
+        respuestasPendientes[convId] = m
+    }
+
     /** El fondo de un chat; null = el general. Solo en este telefono. */
     suspend fun fijarFondo(convId: String, fondo: String?) = dao.fijarFondo(convId, fondo.orEmpty())
 
@@ -6231,8 +6236,25 @@ class Repositorio(
         return api.notaParaMi().also { guardarResumen(it) }.id
     }
 
-    suspend fun nuevaDirecta(username: String, duracionMs: Long = 0): String =
-        api.crearDirecta(username, duracionMs).also { guardarResumen(it) }.id
+    /**
+     * Abre -o crea- la directa con [username]. [clave] es su clave de usuario,
+     * si el servidor la pidio: sin ella, y si esa persona la tiene activa y no
+     * hay chat todavia, esto lanza un [ApiError] con `tipo`
+     * `ClaveUsuario.ERROR_REQUERIDA`. Las pantallas lo atienden con
+     * `rememberAbridorDeDirectas`.
+     */
+    suspend fun nuevaDirecta(username: String, duracionMs: Long = 0, clave: String? = null): String =
+        api.crearDirecta(username, duracionMs, clave = clave).also { guardarResumen(it) }.id
+
+    // --- Clave de usuario. Ver `ClaveUsuario`. --------------------------------
+    // Sin cache local a proposito: el dato vive en el servidor y vale para
+    // todos los aparatos, y la pantalla que lo muestra lo pide al abrirse.
+
+    suspend fun claveUsuarioActiva(): Boolean = api.claveUsuario().activa
+
+    suspend fun fijarClaveUsuario(clave: String): Boolean = api.fijarClaveUsuario(clave).activa
+
+    suspend fun quitarClaveUsuario(): Boolean = api.quitarClaveUsuario().activa
 
     // --- Listas de difusion. Ver `DifusionEnt`. -----------------------------
 

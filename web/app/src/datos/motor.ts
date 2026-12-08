@@ -597,9 +597,17 @@ export async function personaExacta(username: string): Promise<UsuarioPublico | 
   }
 }
 
-/** El chat directo con alguien (el mismo si ya existía). Devuelve su id. */
-export async function empezarChat(username: string): Promise<string> {
-  const c = await pedir<ConversacionResumen>('POST', '/v1/conversaciones/directa', { usernameDestino: username, duracionMs: 0 });
+/**
+ * El chat directo con alguien (el mismo si ya existía). Devuelve su id.
+ *
+ * `clave` es su clave de usuario: si la tiene activa y todavía no hay chat, el
+ * servidor la pide con un `ErrorApi` de código `clave_requerida` (ver
+ * `datos/claveUsuario.ts`), y `NuevoChat` la pregunta y reintenta.
+ */
+export async function empezarChat(username: string, clave?: string): Promise<string> {
+  const c = await pedir<ConversacionResumen>('POST', '/v1/conversaciones/directa', {
+    usernameDestino: username, duracionMs: 0, ...(clave ? { clave } : {}),
+  });
   await sincronizarConversaciones();
   return c.id;
 }

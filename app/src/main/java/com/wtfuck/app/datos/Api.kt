@@ -16,7 +16,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class ApiError(val codigo: Int, mensaje: String) : Exception(mensaje)
+/**
+ * Un rechazo del servidor. `tipo` es `ErrorResp.codigo`: viene en los pocos
+ * rechazos que la app tiene que distinguir de otro con el mismo HTTP, como
+ * `ClaveUsuario.ERROR_REQUERIDA`. null en el resto.
+ */
+class ApiError(val codigo: Int, mensaje: String, val tipo: String? = null) : Exception(mensaje)
 
 val jsonApp = Json {
     ignoreUnknownKeys = true
@@ -226,9 +231,8 @@ class ApiCliente(private val sesion: Sesion) {
         resp.use {
             val txt = it.body?.string().orEmpty()
             if (!it.isSuccessful) {
-                val motivo = runCatching {
-                    jsonApp.decodeFromString(ErrorResp.serializer(), txt).motivo
-                }.getOrDefault("Error ${it.code}.")
+                val err = runCatching { jsonApp.decodeFromString(ErrorResp.serializer(), txt) }.getOrNull()
+                val motivo = err?.motivo ?: "Error ${it.code}."
                 // Un 401 en una peticion QUE LLEVABA token significa que ese
                 // token ya no sirve, y ninguna cantidad de reintentos lo va a
                 // arreglar. Se corta aqui, en el unico punto por donde pasan
@@ -239,7 +243,7 @@ class ApiCliente(private val sesion: Sesion) {
                 // dos pasos", y tratar eso como sesion muerta borraria la
                 // sesion de alguien que todavia no tiene ninguna.
                 if (autenticado && it.code == 401) sesion.invalidar(motivo)
-                throw ApiError(it.code, motivo)
+                throw ApiError(it.code, motivo, err?.codigo)
             }
             if (T::class == Unit::class) Unit as T
             else jsonApp.decodeFromString(txt)
@@ -371,8 +375,21 @@ class ApiCliente(private val sesion: Sesion) {
     suspend fun conversaciones(): List<ConversacionResumen> =
         pedir(RUTA_CONVERSACIONES, "GET", null, true)
 
-    suspend fun crearDirecta(username: String, duracionMs: Long = 0, enlace: String? = null): ConversacionResumen =
-        pedir(RUTA_DIRECTA, "POST", jsonApp.encodeToString(DirectaReq(username, duracionMs, enlace)), true)
+    suspend fun crearDirecta(
+        username: String,
+        duracionMs: Long = 0,
+        enlace: String? = null,
+        clave: String? = null,
+    ): ConversacionResumen =
+        pedir(RUTA_DIRECTA, "POST", jsonApp.encodeToString(DirectaReq(username, duracionMs, enlace, clave)), true)
+
+    // --- Clave de usuario. Ver `ClaveUsuario`. --------------------------------
+    suspend fun claveUsuario(): ClaveUsuarioEstado = pedir(RUTA_CLAVE_USUARIO, "GET", null, true)
+
+    suspend fun fijarClaveUsuario(clave: String): ClaveUsuarioEstado =
+        pedir(RUTA_CLAVE_USUARIO, "PUT", jsonApp.encodeToString(ClaveUsuarioReq(clave)), true)
+
+    suspend fun quitarClaveUsuario(): ClaveUsuarioEstado = pedir(RUTA_CLAVE_USUARIO, "DELETE", null, true)
 
     // --- Enlace de contacto. Ver `EnlaceDeContacto`. ---------------------------
     suspend fun miEnlace(): MiEnlace = pedir(RUTA_MI_ENLACE, "GET", null, true)

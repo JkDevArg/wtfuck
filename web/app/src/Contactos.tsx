@@ -4,6 +4,7 @@ import { buscarPersonas, crearGrupo, empezarChat, personaExacta } from './datos/
 import type { UsuarioPublico } from './datos/protocolo';
 import { Avatar } from './Avatar';
 import { fotoDeUsuario } from './datos/avatares';
+import { falloAlAbrir, MAX, paraComparar } from './datos/claveUsuario';
 
 const mensaje = (x: unknown, otro: string) => (x instanceof ErrorApi || x instanceof Error ? x.message : otro);
 
@@ -21,6 +22,8 @@ export function NuevoChat({ onCerrar, onAbrir }: { onCerrar: () => void; onAbrir
   const [nombre, setNombre] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A quién le estamos pidiendo la clave de usuario (null = a nadie).
+  const [pidiendo, setPidiendo] = useState<UsuarioPublico | null>(null);
 
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -48,7 +51,10 @@ export function NuevoChat({ onCerrar, onAbrir }: { onCerrar: () => void; onAbrir
     try {
       onAbrir(await empezarChat(u.username));
     } catch (x) {
-      setError(mensaje(x, 'No se pudo empezar el chat.'));
+      // Si tiene clave de usuario y no hay chat, se pide y se reintenta; el
+      // resto de los rechazos se muestran como siempre.
+      if (falloAlAbrir(x) === 'pedir') setPidiendo(u);
+      else setError(mensaje(x, 'No se pudo empezar el chat.'));
       setOcupado(false);
     }
   }
@@ -107,6 +113,14 @@ export function NuevoChat({ onCerrar, onAbrir }: { onCerrar: () => void; onAbrir
           {lista?.length === 0 && <p className="tenue">{q.trim().length >= 2 ? 'Nadie con ese usuario o nombre.' : 'Escribe al menos dos letras.'}</p>}
         </div>
         {error && <p className="error">{error}</p>}
+        {pidiendo && (
+          <PedirClave
+            usuario={pidiendo.username}
+            onCerrar={() => setPidiendo(null)}
+            onAbierto={onAbrir}
+            onOtroError={(m) => { setPidiendo(null); setError(m); }}
+          />
+        )}
         <div className="acciones-panel">
           <button className="enlace" onClick={onCerrar}>Cerrar</button>
           {modo === 'grupo' && (
@@ -116,6 +130,59 @@ export function NuevoChat({ onCerrar, onAbrir }: { onCerrar: () => void; onAbrir
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * La clave de usuario de alguien que la tiene activa, cuando todavía no hay un
+ * chat. Igual que en la app: la clave equivocada deja el diálogo abierto para
+ * corregirla, y cualquier otro rechazo vuelve al panel con su motivo.
+ */
+function PedirClave({ usuario, onCerrar, onAbierto, onOtroError }: {
+  usuario: string; onCerrar: () => void; onAbierto: (id: string) => void; onOtroError: (m: string) => void;
+}) {
+  const [clave, setClave] = useState('');
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  // Se valida como se compara: con O e I ya corregidas por 0 y 1.
+  const lista = paraComparar(clave) !== null;
+
+  async function enviar() {
+    if (!lista || enviando) return;
+    setEnviando(true);
+    setAviso(null);
+    try {
+      onAbierto(await empezarChat(usuario, clave));
+    } catch (x) {
+      // El 429 de demasiados intentos también es una respuesta a la clave.
+      if (falloAlAbrir(x) !== 'otro' || (x instanceof ErrorApi && x.estado === 429)) setAviso(mensaje(x, 'No se pudo.'));
+      else onOtroError(mensaje(x, 'No se pudo empezar el chat.'));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="velo" role="dialog" aria-modal="true" aria-label="Clave de usuario" onClick={(e) => { e.stopPropagation(); onCerrar(); }}>
+      <form className="panel" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
+        <h2>Clave de usuario</h2>
+        <p className="tenue">@{usuario} pide su clave de usuario para que le escriban por primera vez. Si no la tienes, pídesela por otro medio.</p>
+        <input
+          value={clave}
+          onChange={(e) => setClave(e.target.value.toUpperCase().slice(0, MAX + 2))}
+          placeholder="Su clave"
+          aria-label="Su clave de usuario"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          autoFocus
+        />
+        {aviso && <p className="error">{aviso}</p>}
+        <div className="acciones-panel">
+          <button type="button" className="enlace" onClick={onCerrar}>Cancelar</button>
+          <button type="submit" disabled={!lista || enviando}>{enviando ? 'Comprobando…' : 'Abrir chat'}</button>
+        </div>
+      </form>
     </div>
   );
 }
