@@ -210,7 +210,15 @@ sealed interface Carga {
          * cliente manda su `valor` como mensaje normal. Va aqui y no en un tipo
          * de carga nuevo para que un cliente viejo lo ignore y muestre el texto,
          * que ya trae el menu escrito. `null` o vacio = mensaje de texto a secas.
+         *
+         * `EncodeDefault.NEVER`: sin esto el `null` viajaba en CADA texto (15
+         * bytes) y una frase corta saltaba del cubo de 256 al de 512 en
+         * [Relleno], justo lo que el relleno existe para impedir. Lo atrapa
+         * `RellenoTest`. Leer un texto con o sin el campo da lo mismo: el
+         * valor por defecto es `null`.
          */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
         val botones: List<Boton>? = null,
         /**
          * Privacidad avanzada del chat: `true` la activa, `false` la quita,
@@ -221,9 +229,9 @@ sealed interface Carga {
          * muestran `cuerpo`, que ya lo cuenta en palabras.
          *
          * `EncodeDefault.NEVER`: con `encodeDefaults = true` un `null` se
-         * escribiria en CADA mensaje, como paso con `botones`, que agrando
-         * todos los textos y obligo a regenerar los JSON de oro de la web.
-         * Asi solo aparece en el mensaje que la cambia.
+         * escribiria en CADA mensaje, como paso un tiempo con `botones`, que
+         * agrando todos los textos y paso frases cortas al cubo de 512 del
+         * relleno. Asi solo aparece en el mensaje que la cambia.
          */
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault(EncodeDefault.Mode.NEVER)

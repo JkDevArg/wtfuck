@@ -87,10 +87,12 @@ class PrivacidadAvanzadaTest {
     @Test
     fun `un texto normal no lleva el campo`() {
         // Con encodeDefaults un null se escribiria en cada mensaje, como paso
-        // con "botones": todos los textos mas largos y el oro de la web roto.
+        // un tiempo con "botones": todos los textos mas largos y frases cortas
+        // en el cubo de 512 del relleno (ver RellenoTest).
         val j = jsonApp.encodeToString(Carga.serializer(), Carga.Texto("hola"))
         assertFalse(j, j.contains("privacidadAvanzada"))
-        assertTrue("los demas null siguen saliendo", j.contains("\"botones\":null"))
+        assertFalse(j, j.contains("botones"))
+        assertTrue("los demas null siguen saliendo", j.contains("\"baliza\":null"))
     }
 
     @Test
