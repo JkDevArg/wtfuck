@@ -1,5 +1,6 @@
 package com.wtfuck.app.ui
 
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +99,8 @@ data class EstadoNuevo(
     val medio: Uri?,
     /** La foto ya salio renderizada a 1080x1920: no se vuelve a reducir. */
     val renderizado: Boolean = false,
+    /** A quien se menciona. Ver `EnEstados`. */
+    val menciones: List<String> = emptyList(),
 )
 
 private enum class ModoEditor(val etiqueta: String, val icono: ImageVector) {
@@ -138,6 +141,11 @@ fun EditorDeEstado(
     onCerrar: () -> Unit,
 ) {
     var modo by remember { mutableStateOf(ModoEditor.FOTO) }
+    // Las menciones valen para cualquier modo: se eligen arriba y se agregan
+    // a lo que entregue el editor que sea.
+    var menciones by remember { mutableStateOf(emptyList<String>()) }
+    var eligiendoMenciones by remember { mutableStateOf(false) }
+    val publicar: (EstadoNuevo) -> Unit = { onPublicar(it.copy(menciones = menciones)) }
 
     // Si ya hay algo hecho, salir pregunta. Atras por reflejo -o el gesto de
     // volver del sistema- se llevaba la foto encuadrada, los filtros y los
@@ -158,18 +166,57 @@ fun EditorDeEstado(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = intentarCerrar) { Icon(Icons.Filled.Close, "Cerrar", tint = Color.White) }
-                    Text("Nuevo estado", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Nuevo estado", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { eligiendoMenciones = true }, enabled = !publicando) {
+                        Icon(
+                            Icons.Filled.AlternateEmail, "Mencionar",
+                            tint = if (menciones.isEmpty()) Color.White else Cian,
+                        )
+                    }
+                }
+
+                if (menciones.isNotEmpty()) {
+                    LazyRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(menciones) { u ->
+                            InputChip(
+                                selected = true,
+                                onClick = { menciones = menciones - u; marcar() },
+                                label = { Text("@$u") },
+                                trailingIcon = { Icon(Icons.Filled.Close, "Quitar a @$u", Modifier.size(16.dp)) },
+                                colors = InputChipDefaults.inputChipColors(
+                                    selectedContainerColor = Color.White.copy(alpha = 0.16f),
+                                    selectedLabelColor = Color.White,
+                                    selectedTrailingIconColor = Color.White,
+                                ),
+                                border = null,
+                            )
+                        }
+                    }
+                }
+
+                if (eligiendoMenciones) {
+                    DialogoMencionarEnEstado(
+                        elegidos = menciones,
+                        onListo = { menciones = it; eligiendoMenciones = false; if (it.isNotEmpty()) marcar() },
+                        onCerrar = { eligiendoMenciones = false },
+                    )
                 }
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (modo) {
-                        ModoEditor.TEXTO -> EditorTexto(publicando, error, onPublicar, marcar)
+                        ModoEditor.TEXTO -> EditorTexto(publicando, error, publicar, marcar)
                         ModoEditor.FOTO -> EditorFoto(
                             publicando, error, marcar,
-                            onListo = { uri, renderizado, pie -> onPublicar(EstadoNuevo(pie, "", uri, renderizado)) },
+                            onListo = { uri, renderizado, pie -> publicar(EstadoNuevo(pie, "", uri, renderizado)) },
                         )
-                        ModoEditor.VIDEO -> EditorVideo(publicando, error, onPublicar, marcar)
-                        ModoEditor.AUDIO -> EditorAudio(publicando, error, onPublicar, marcar)
+                        ModoEditor.VIDEO -> EditorVideo(publicando, error, publicar, marcar)
+                        ModoEditor.AUDIO -> EditorAudio(publicando, error, publicar, marcar)
                     }
                 }
 

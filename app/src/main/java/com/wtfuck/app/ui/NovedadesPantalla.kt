@@ -92,6 +92,14 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.9",
+            fecha = "08/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Menciones en los estados: al crear uno, toca @ y elige a quién mencionar entre quienes lo van a ver. Les llega un aviso, y quienes miren el estado ven a quién mencionaste."),
+                Cambio(TipoCambio.MEJORA, "Reaccionar a un estado ya no lo cierra: el emoji queda marcado y puedes seguir mirando. Quien lo publicó ve las reacciones junto a las vistas y, en \"Quién la vio\", el emoji de cada persona."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.8",
             fecha = "07/12/2026",
             cambios = listOf(

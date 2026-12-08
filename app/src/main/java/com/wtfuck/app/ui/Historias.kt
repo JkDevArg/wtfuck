@@ -58,7 +58,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.wtfuck.app.datos.EnEstados
 import com.wtfuck.app.datos.HistoriaEnt
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.wtfuck.app.datos.Media
 import com.wtfuck.app.ui.theme.*
 import com.wtfuck.protocol.ClaseHistoria
@@ -286,6 +289,12 @@ fun VisorHistorias(
     onDescargar: (String) -> Unit,
     onResponder: (String, String) -> Unit,
     onCerrar: () -> Unit,
+    /** Reaccion rapida: como responder, pero sin cerrar el visor. */
+    onReaccionar: (String, String) -> Unit = onResponder,
+    /** Lo que otros reaccionaron a una historia mia (username -> emoji). */
+    reaccionesDe: (String) -> Flow<Map<String, String>> = { emptyFlow() },
+    /** Con que reaccione yo a una historia ajena. */
+    miReaccionDe: (String) -> Flow<String?> = { emptyFlow() },
 ) {
     if (historias.isEmpty()) {
         onCerrar()
@@ -303,6 +312,13 @@ fun VisorHistorias(
 
     val actual = historias.getOrNull(indice) ?: historias.last()
     val esMia = actual.autor == miUsuario
+    val reacciones by remember(actual.id) { reaccionesDe(actual.id) }.collectAsState(emptyMap())
+    val miReaccion by remember(actual.id) { miReaccionDe(actual.id) }.collectAsState(null)
+    // La que se acaba de tocar, hasta que vuelva de la base: el toque se ve al
+    // instante aunque el mensaje tarde en guardarse.
+    var tocada by remember(actual.id) { mutableStateOf<String?>(null) }
+    val elegida = tocada ?: miReaccion
+    val menciones = remember(actual.menciones) { EnEstados.leer(actual.menciones) }
 
     // Marcar vista al mostrarla, no al cerrar: lo que cuenta es haberla visto.
     LaunchedEffect(actual.id) { onVista(actual.id) }
@@ -517,6 +533,10 @@ fun VisorHistorias(
                     }
                 }
 
+                if (menciones.isNotEmpty()) {
+                    MencionesDeEstado(menciones, miUsuario)
+                }
+
                 if (esMia) {
                     Row(
                         Modifier
@@ -540,6 +560,16 @@ fun VisorHistorias(
                             color = Color.White,
                             fontSize = 13.sp,
                         )
+                        // Las reacciones, contadas: el detalle de quien con
+                        // que esta en la hoja de "Quien la vio".
+                        val resumen = EnEstados.resumen(reacciones)
+                        if (resumen.isNotEmpty()) {
+                            Text(
+                                "  ·  " + resumen.joinToString("  ") { (e, n) -> "$e $n" },
+                                color = Color.White,
+                                fontSize = 13.sp,
+                            )
+                        }
                     }
                 } else {
                     // Las reacciones rapidas van ENCIMA del campo, no dentro de
@@ -556,17 +586,35 @@ fun VisorHistorias(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         REACCIONES_HISTORIA.forEach { emoji ->
+                            val esLaMia = emoji == elegida
                             Text(
                                 emoji,
                                 fontSize = 26.sp,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .clickable { onResponder(actual.id, emoji) }
+                                    .background(if (esLaMia) Color.White.copy(alpha = 0.28f) else Color.Transparent)
+                                    // La misma otra vez no manda nada: ya esta.
+                                    .clickable(enabled = !esLaMia) {
+                                        tocada = emoji
+                                        onReaccionar(actual.id, emoji)
+                                    }
                                     .minimumInteractiveComponentSize()
                                     .padding(6.dp)
-                                    .semantics { contentDescription = "Reaccionar con $emoji" },
+                                    .semantics {
+                                        contentDescription =
+                                            if (esLaMia) "Reaccionaste con $emoji" else "Reaccionar con $emoji"
+                                    },
                             )
                         }
+                    }
+                    if (elegida != null) {
+                        Text(
+                            "Le reaccionaste con $elegida. Le llega por el chat.",
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                     }
 
                     // Contestar una historia es mandarle un mensaje directo a
@@ -861,7 +909,7 @@ val FONDOS_HISTORIA = listOf("#0F1717", "#0B6E6D", "#8A5300", "#B3301A", "#3C4A4
  * evitar. Quien quiera otro lo escribe en el campo de abajo, que acepta
  * cualquier cosa.
  */
-val REACCIONES_HISTORIA = listOf("❤️", "😂", "😮", "😢", "👏", "🔥")
+val REACCIONES_HISTORIA = EnEstados.REACCIONES
 
 /** Lo que cabe en una historia de texto. */
 const val TOPE_TEXTO_HISTORIA = 280
@@ -886,9 +934,46 @@ const val TOPE_RESPUESTA_HISTORIA = 500
  * viene vacía **con un motivo**, y eso se dice. Un vacío sin explicación se lee
  * como "no le interesó a nadie", que es otra cosa y es falsa.
  */
+/**
+ * A quien menciono quien publico. Si me menciono a mi, mi nombre va resaltado:
+ * es lo primero que busca quien llego por el aviso.
+ */
+@Composable
+private fun MencionesDeEstado(menciones: List<String>, yo: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Con ", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+        menciones.forEachIndexed { i, u ->
+            val soyYo = u.equals(yo, ignoreCase = true)
+            Text(
+                if (soyYo) "@$u (tú)" else "@$u",
+                color = if (soyYo) Cian else Color.White,
+                fontSize = 13.sp,
+                fontWeight = if (soyYo) FontWeight.Bold else FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            if (i < menciones.lastIndex) Spacer(Modifier.width(4.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HojaVistasHistoria(vistas: VistasDeHistoria, onCerrar: () -> Unit) {
+fun HojaVistasHistoria(
+    vistas: VistasDeHistoria,
+    onCerrar: () -> Unit,
+    /** Quien reacciono con que (username -> emoji). Ver `EnEstados`. */
+    reacciones: Map<String, String> = emptyMap(),
+) {
     ModalBottomSheet(
         onDismissRequest = onCerrar,
         containerColor = BgSurface,
@@ -915,7 +1000,7 @@ fun HojaVistasHistoria(vistas: VistasDeHistoria, onCerrar: () -> Unit) {
                     fontSize = 13.sp,
                 )
 
-                vistas.vistas.isEmpty() -> Text(
+                vistas.vistas.isEmpty() && reacciones.isEmpty() -> Text(
                     "Todavía no la vio nadie.",
                     color = TextoTerciario,
                     fontSize = 13.sp,
@@ -936,8 +1021,28 @@ fun HojaVistasHistoria(vistas: VistasDeHistoria, onCerrar: () -> Unit) {
                             )
                             Text("@${v.username}", color = TextoTerciario, fontSize = 12.sp)
                         }
+                        reacciones[v.username]?.let { Text(it, fontSize = 20.sp, modifier = Modifier.padding(end = 8.dp)) }
                         Text(horaCorta(v.vistaEn), color = TextoTerciario, fontSize = 11.sp)
                     }
+                }
+            }
+
+            // Quien reacciono sin figurar como vista: tiene apagadas las
+            // confirmaciones de lectura, pero la reaccion la mando igual, por
+            // el chat, y esa si se sabe.
+            val vistos = vistas.vistas.map { it.username }.toSet()
+            reacciones.filterKeys { it !in vistos }.forEach { (u, e) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Avatar(nombre = u, url = null, tamano = 36.dp)
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("@$u", color = TextoPrimario, fontSize = 14.sp)
+                        Text("Reaccionó", color = TextoTerciario, fontSize = 12.sp)
+                    }
+                    Text(e, fontSize = 20.sp)
                 }
             }
         }

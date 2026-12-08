@@ -503,7 +503,12 @@ data class HistoriaEnt(
     val rutaLocal: String = "",
     /** ESPERA · DESCARGANDO · LISTO · FALLIDO. Vacio para las de texto. */
     val adjuntoEstado: String = "",
+    /** A quien menciono quien publico, separados por coma. Ver `Carga.Historia.menciones`. */
+    val menciones: String = "",
 )
+
+/** Una respuesta a un estado, para contar reacciones. Ver `ChatDao.respuestasAHistoria`. */
+data class RespuestaAHistoria(val autor: String, val texto: String, val esMio: Boolean)
 
 /**
  * Mi libreta, copiada aqui para poder dibujar la lista sin red.
@@ -1139,6 +1144,18 @@ interface ChatDao {
     @Query("UPDATE conversacion SET fondo = :fondo WHERE id = :id")
     suspend fun fijarFondo(id: String, fondo: String)
 
+    /**
+     * Las respuestas que citan un estado, en orden: de ahi salen las
+     * reacciones (ver `EnEstados`). Sin las retiradas: retirar una reaccion
+     * es quitarla.
+     */
+    @Query(
+        """SELECT autor, texto, esMio FROM mensaje
+           WHERE citaHistoriaId = :historiaId AND retirado = 0 AND esSistema = 0
+           ORDER BY creadoEn, id"""
+    )
+    fun respuestasAHistoria(historiaId: String): Flow<List<RespuestaAHistoria>>
+
     @Query("UPDATE conversacion SET privacidadAvanzada = :activa, privacidadMarca = :marca WHERE id = :id")
     suspend fun fijarPrivacidadAvanzada(id: String, activa: Boolean, marca: String)
     @Query("UPDATE conversacion SET protegido = :protegido WHERE id = :id")
@@ -1681,7 +1698,7 @@ interface ChatDao {
         BalizaEnt::class,
         BalizaEnviadaEnt::class,
     ],
-    version = 38,
+    version = 39,
     exportSchema = false,
 )
 abstract class BaseLocal : RoomDatabase() {
@@ -1701,7 +1718,7 @@ abstract class BaseLocal : RoomDatabase() {
                 .addMigrations(
                     DE_9_A_10, DE_10_A_11, DE_11_A_12, DE_12_A_13, DE_13_A_14, DE_14_A_15,
                     DE_15_A_16, DE_16_A_17, DE_17_A_18, DE_18_A_19, DE_19_A_20,
-                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38,
+                    DE_20_A_21, DE_21_A_22, DE_22_A_23, DE_23_A_24, DE_24_A_25, DE_25_A_26, DE_26_A_27, DE_27_A_28, DE_28_A_29, DE_29_A_30, DE_30_A_31, DE_31_A_32, DE_32_A_33, DE_33_A_34, DE_34_A_35, DE_35_A_36, DE_36_A_37, DE_37_A_38, DE_38_A_39,
                 )
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
@@ -1853,6 +1870,13 @@ abstract class BaseLocal : RoomDatabase() {
          * nueva borraria todos los mensajes de todo el mundo.
          */
         /** Modo cerca, fase 1: balizas. Ver `BalizaEnt`. */
+        /** Menciones en los estados. Ver `HistoriaEnt.menciones`. */
+        private val DE_38_A_39 = object : Migration(38, 39) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE historia ADD COLUMN menciones TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         /** Privacidad avanzada por chat. Ver `ConversacionEnt.privacidadAvanzada`. */
         private val DE_37_A_38 = object : Migration(37, 38) {
             override fun migrate(db: SupportSQLiteDatabase) {

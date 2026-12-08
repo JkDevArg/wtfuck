@@ -287,6 +287,10 @@ class WtfuckApp : Application(), SingletonImageLoader.Factory {
                         "canal" -> Notificaciones.canal(
                             app, n.titulo, n.conversacionId,
                         )
+                        // `conversacionId` lleva el id del estado: no hay chat.
+                        "mencion_estado" -> Notificaciones.mencionEnEstado(
+                            app, n.autor, n.conversacionId,
+                        )
                         "llamada" -> Notificaciones.llamada(
                             app, n.autor, n.conVideo, n.conversacionId,
                         )

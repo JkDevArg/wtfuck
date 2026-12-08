@@ -2527,9 +2527,16 @@ class Repositorio(
          * lado mayor, y un estado se ve a pantalla completa.
          */
         renderizado: Boolean = false,
+        /** A quien se menciona. Ver `EnEstados`. */
+        menciones: List<String> = emptyList(),
     ): Result<Unit> = runCatching {
         val id = UUID.randomUUID().toString()
         val destinos = api.destinosHistoria().destinos
+        // Solo quien lo va a recibir: a los demas la mencion no les llega, y
+        // dejarla escrita diria que se les aviso cuando no.
+        val audiencia = destinos.map { it.username.lowercase() }.toSet()
+        val mencionados = EnEstados.limpiarMenciones(menciones, sesion.username.orEmpty())
+            .filter { it in audiencia }
 
         // Lo que se va a publicar. Con archivo, la clase sale de lo que ES el
         // archivo y no de lo que diga quien lo eligio.
@@ -2565,6 +2572,7 @@ class Repositorio(
             texto = texto,
             fondo = fondo,
             adjunto = adjunto,
+            menciones = mencionados.ifEmpty { null },
         )
 
         if (destinos.isNotEmpty()) {
@@ -2609,10 +2617,36 @@ class Repositorio(
                 // telefono, que es de donde salio.
                 rutaLocal = preparado?.local?.absolutePath.orEmpty(),
                 adjuntoEstado = if (adjunto != null) "LISTO" else "",
+                menciones = EnEstados.codificar(mencionados),
             )
         )
         sincronizarHistorias()
     }
+
+    /**
+     * Quienes recibirian un estado si lo publico ahora, para elegir a quien
+     * mencionar: `username` y como lo llamo yo. Sale del servidor, que es
+     * quien resuelve la audiencia con mis ajustes de privacidad.
+     */
+    suspend fun audienciaDeHistoria(): Result<List<Pair<String, String>>> = runCatching {
+        val yo = sesion.username.orEmpty()
+        val gente = api.destinosHistoria().destinos.map { it.username }
+            .filter { !it.equals(yo, ignoreCase = true) }.distinct()
+        val alias = runCatching { nombresDeLibreta(gente) }.getOrDefault(emptyMap())
+        gente.map { it to (alias[it] ?: it) }.sortedBy { it.second.lowercase() }
+    }
+
+    /** Lo que otros reaccionaron a un estado mio: username -> emoji. */
+    fun reaccionesA(historiaId: String): Flow<Map<String, String>> =
+        dao.respuestasAHistoria(historiaId).map { l ->
+            EnEstados.reacciones(l.filter { !it.esMio }.map { it.autor to it.texto })
+        }
+
+    /** Con que reaccione yo a un estado ajeno, o null. */
+    fun miReaccionA(historiaId: String): Flow<String?> =
+        dao.respuestasAHistoria(historiaId).map { l ->
+            EnEstados.reacciones(l.filter { it.esMio }.map { "yo" to it.texto })["yo"]
+        }
 
     /**
      * Un archivo listo para ser la historia: copiado, reducido y medido.
@@ -2805,6 +2839,14 @@ class Repositorio(
     /** El contenido que llego por el buzon. */
     private suspend fun guardarContenidoHistoria(carga: Carga.Historia, autor: String) {
         val previa = dao.historia(carga.historiaId)
+        val menciones = EnEstados.limpiarMenciones(carga.menciones, autor)
+        // El aviso, una sola vez: el sobre puede llegar repetido.
+        val yo = sesion.username.orEmpty()
+        if (previa?.conContenido != true && menciones.any { it.equals(yo, ignoreCase = true) }) {
+            _notificables.tryEmit(
+                Notificable(tipo = "mencion_estado", conversacionId = carga.historiaId, titulo = "", autor = autor)
+            )
+        }
         dao.guardarHistoria(
             HistoriaEnt(
                 id = carga.historiaId,
@@ -2851,6 +2893,7 @@ class Repositorio(
                 miniatura = carga.adjunto?.miniatura.orEmpty(),
                 rutaLocal = previa?.rutaLocal.orEmpty(),
                 adjuntoEstado = if (carga.adjunto != null) "ESPERA" else "",
+                menciones = EnEstados.codificar(menciones),
             )
         )
     }

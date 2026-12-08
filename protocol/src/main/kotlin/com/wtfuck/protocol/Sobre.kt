@@ -725,6 +725,17 @@ sealed interface Carga {
          * no.
          */
         val adjunto: CargaAdjunto? = null,
+        /**
+         * Usernames que quien publica menciono en el estado. Cifrado como el
+         * resto: el servidor no sabe a quien se menciono. Quien se ve en la
+         * lista recibe un aviso; los demas ven las menciones al mirarlo.
+         *
+         * `EncodeDefault.NEVER` por lo mismo que `Texto.privacidadAvanzada`:
+         * un estado sin menciones sale byte a byte igual que antes.
+         */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val menciones: List<String>? = null,
     ) : Carga
 
     @Serializable

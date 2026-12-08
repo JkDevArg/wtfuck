@@ -131,6 +131,7 @@ private fun SeccionEstados() {
     var publicando by remember { mutableStateOf(false) }
     var errorPublicar by remember { mutableStateOf<String?>(null) }
     var vistasDe by remember { mutableStateOf<VistasDeHistoria?>(null) }
+    var vistasDeId by remember { mutableStateOf("") }
     var aviso by remember { mutableStateOf<String?>(null) }
 
     // Se sincroniza al entrar y cada vez que llega un aviso: el metadato vive
@@ -226,7 +227,7 @@ private fun SeccionEstados() {
                     if (suyas.size <= 1) abiertoDe = null
                 }
             },
-            onVerQuienes = { id -> ambito.launch { vistasDe = app.repo.vistasDeHistoria(id) } },
+            onVerQuienes = { id -> ambito.launch { vistasDeId = id; vistasDe = app.repo.vistasDeHistoria(id) } },
             onDescargar = { id -> ambito.launch { app.repo.descargarArchivoDeHistoria(id) } },
             onResponder = { id, texto ->
                 abiertoDe = null
@@ -236,6 +237,14 @@ private fun SeccionEstados() {
                 }
             },
             onCerrar = { abiertoDe = null },
+            onReaccionar = { id, emoji ->
+                ambito.launch {
+                    app.repo.responderHistoria(id, emoji)
+                        .onFailure { aviso = it.message ?: "No se pudo reaccionar." }
+                }
+            },
+            reaccionesDe = { id -> app.repo.reaccionesA(id) },
+            miReaccionDe = { id -> app.repo.miReaccionA(id) },
         )
     }
 
@@ -249,7 +258,7 @@ private fun SeccionEstados() {
                 publicando = true
                 errorPublicar = null
                 ambito.launch {
-                    app.repo.publicarHistoria(nuevo.texto, nuevo.fondo, nuevo.medio, nuevo.renderizado)
+                    app.repo.publicarHistoria(nuevo.texto, nuevo.fondo, nuevo.medio, nuevo.renderizado, nuevo.menciones)
                         .onSuccess { componiendo = false }
                         .onFailure { errorPublicar = it.message ?: "No se pudo publicar." }
                     publicando = false
@@ -259,7 +268,10 @@ private fun SeccionEstados() {
         )
     }
 
-    vistasDe?.let { v -> HojaVistasHistoria(vistas = v, onCerrar = { vistasDe = null }) }
+    vistasDe?.let { v ->
+        val reacciones by remember(vistasDeId) { app.repo.reaccionesA(vistasDeId) }.collectAsState(emptyMap())
+        HojaVistasHistoria(vistas = v, onCerrar = { vistasDe = null }, reacciones = reacciones)
+    }
 
     aviso?.let { msg ->
         AlertDialog(

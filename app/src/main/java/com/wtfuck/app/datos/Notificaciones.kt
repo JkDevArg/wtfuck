@@ -582,6 +582,33 @@ object Notificaciones {
         runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
     }
 
+    /**
+     * Alguien me menciono en su estado. Como un mensaje: sin el contenido, y
+     * con "quien" solo si la persona deja mostrarlo. Abre la app y no un chat,
+     * porque un estado no es una conversacion.
+     */
+    fun mencionEnEstado(ctx: Context, autor: String, historiaId: String) {
+        val a = Ajustes(ctx)
+        if (!a.mensajes) return
+        if (!permitido(ctx)) return
+        val intent = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            ctx, historiaId.hashCode(), intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(ctx, CANAL_MENSAJES)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle(if (a.mostrarQuien) "@$autor" else "wtfuck")
+            .setContentText(if (a.mostrarQuien) "Te mencionó en su estado" else "Alguien te mencionó en su estado")
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(historiaId.hashCode(), n) }
+    }
+
     fun agregadoAGrupo(ctx: Context, actor: String, grupo: String, conversacionId: String) {
         if (!Ajustes(ctx).grupos) return
         if (!permitido(ctx)) return
