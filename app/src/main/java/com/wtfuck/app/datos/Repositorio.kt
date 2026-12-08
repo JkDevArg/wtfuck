@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -444,11 +445,11 @@ class Repositorio(
      * plano, en el ambito del repositorio: diez videos tardan, y salir del
      * chat no tiene que cortarlos. El pie va con el primero.
      */
-    fun enviarVarios(convId: String, uris: List<Uri>, pie: String, spoiler: Boolean = false) {
+    fun enviarVarios(convId: String, uris: List<Uri>, pie: String, spoiler: Boolean = false, hd: Boolean = false) {
         ambito.launch {
             uris.forEachIndexed { i, uri ->
                 val clase = Media.claseDe(contexto.contentResolver.getType(uri).orEmpty())
-                runCatching { enviarAdjunto(convId, uri, clase, if (i == 0) pie else "", spoiler = spoiler) }
+                runCatching { enviarAdjunto(convId, uri, clase, if (i == 0) pie else "", spoiler = spoiler, hd = hd) }
                     .onFailure { _rechazos.tryEmit(it.message ?: "No se pudo enviar uno de los archivos.") }
             }
         }
@@ -2979,6 +2980,11 @@ class Repositorio(
         spoiler: Boolean = false,
         /** El id, si quien llama necesita saberlo antes. Ver `enviarADifusion`. */
         idNuevo: String? = null,
+        /**
+         * HD, elegido en la vista previa. Una foto sale sin reducir (si cabe) y
+         * un video a 1080p en vez de 720p. Ver `PlanVideo`.
+         */
+        hd: Boolean = false,
     ) {
         val pie = if (unaVez) "" else pie
         val mensajeId = idNuevo ?: UUID.randomUUID().toString()
@@ -2994,12 +3000,66 @@ class Repositorio(
         // La comprobacion de `subirAdjunto` se queda igual: una imagen se
         // recomprime despues de esto y podria seguir sin caber, y ademas dos
         // guardias en un limite de red nunca sobran.
-        if (clase != ClaseAdjunto.IMAGEN) {
+        // Un video se decide ANTES del limite: uno que no cabe tal cual puede
+        // caber comprimido, que es justo para lo que se comprime. Las
+        // videonotas ya salen chicas de su grabador y no se tocan.
+        val bytesUtiles = ClaseAdjunto.limite(clase) - CifradorArchivo.SOBRECOSTO
+        var planVideo: PlanVideo.Plan? = null
+        if (clase == ClaseAdjunto.VIDEO && forma.isBlank()) {
+            val med = withContext(Dispatchers.IO) { CompresorVideo.medir(contexto, uri) }
+            if (med != null) {
+                val p = PlanVideo.decidir(
+                    med.ancho, med.alto, med.bitrateBps, med.duracionMs, original.bytes, hd, bytesUtiles,
+                )
+                if (p is PlanVideo.Plan.NoCabe) {
+                    _rechazos.tryEmit(PlanVideo.aviso(p))
+                    return
+                }
+                planVideo = p
+            }
+        }
+
+        if (clase != ClaseAdjunto.IMAGEN && planVideo !is PlanVideo.Plan.Comprimir) {
             val v = CabeAdjunto.evaluar(original.bytes, clase)
             if (!v.cabe) {
                 _rechazos.tryEmit(CabeAdjunto.aviso(v, clase))
                 return
             }
+        }
+
+        val creadoEn = horaParaMio(convId)
+        val fila = { datos: DatosArchivo, local: File?, bytes: Long, miniatura: String ->
+            MensajeEnt(
+                id = mensajeId,
+                conversacionId = convId,
+                autor = sesion.username.orEmpty(),
+                esMio = true,
+                texto = pie,
+                creadoEn = creadoEn,
+                estado = EstadoEnvio.PENDIENTE.name,
+                respondeA = respondeA?.id?.takeIf { respondeA.conversacionId == convId },
+                respondeTexto = respondeA?.texto?.take(140),
+                respondeAutor = respondeA?.autor,
+                adjuntoClase = clase,
+                adjuntoMime = datos.mime,
+                adjuntoNombre = datos.nombre,
+                adjuntoBytes = bytes,
+                adjuntoAncho = datos.ancho,
+                adjuntoAlto = datos.alto,
+                adjuntoDuracionMs = datos.duracionMs,
+                adjuntoMiniatura = if (unaVez) "" else miniatura,
+                adjuntoOnda = onda,
+                rutaLocal = local?.absolutePath,
+                adjuntoEstado = "SUBIENDO",
+                unaVez = unaVez,
+                adjuntoForma = forma,
+                spoiler = spoiler && (clase == ClaseAdjunto.IMAGEN || clase == ClaseAdjunto.VIDEO),
+            )
+        }
+
+        (planVideo as? PlanVideo.Plan.Comprimir)?.let { plan ->
+            enviarVideoComprimido(mensajeId, convId, uri, original, plan, fila)
+            return
         }
 
         // Una foto se reduce ANTES de cifrar: ahorra datos de quien envia, de
@@ -3009,8 +3069,11 @@ class Repositorio(
         // Un GIF NO se recomprime: pasarlo por el compresor JPEG lo dejaria
         // como una sola imagen quieta, que es justo lo contrario de un GIF.
         if (clase == ClaseAdjunto.IMAGEN && original.mime != "image/gif") {
+            // HD manda la foto sin reducir, salvo que asi no quepa: entonces
+            // se reduce con el ajuste de siempre, que es mejor que no mandarla.
+            val calidad = if (hd && original.bytes <= bytesUtiles) CalidadImagen.ORIGINAL else ajustes.calidadImagen
             val reducida = archivos.temporal(mensajeId + "-red")
-            if (archivos.prepararImagen(uri, ajustes.calidadImagen, reducida)) {
+            if (archivos.prepararImagen(uri, calidad, reducida)) {
                 fuente = Uri.fromFile(reducida)
                 datos = archivos.datosDe(fuente, clase).copy(nombre = original.nombre)
             }
@@ -3021,37 +3084,16 @@ class Repositorio(
             _rechazos.tryEmit("No se pudo leer el archivo.")
             return
         }
-        // La copia reducida ya cumplio: el que vale es el de media/.
-        if (fuente != uri) fuente.path?.let { File(it).delete() }
+        if (fuente != uri) {
+            // La copia reducida ya cumplio: el que vale es el de media/.
+            fuente.path?.let { File(it).delete() }
+        } else if (clase == ClaseAdjunto.IMAGEN) {
+            // Una foto que sale sin reescribir lleva su EXIF tal cual, GPS
+            // incluido. Reescrita no: el JPEG nuevo no copia metadatos.
+            withContext(Dispatchers.IO) { Media.quitarUbicacion(local) }
+        }
 
-        dao.guardarMensaje(
-            MensajeEnt(
-                id = mensajeId,
-                conversacionId = convId,
-                autor = sesion.username.orEmpty(),
-                esMio = true,
-                texto = pie,
-                creadoEn = horaParaMio(convId),
-                estado = EstadoEnvio.PENDIENTE.name,
-                respondeA = respondeA?.id?.takeIf { respondeA.conversacionId == convId },
-                respondeTexto = respondeA?.texto?.take(140),
-                respondeAutor = respondeA?.autor,
-                adjuntoClase = clase,
-                adjuntoMime = datos.mime,
-                adjuntoNombre = datos.nombre,
-                adjuntoBytes = local.length(),
-                adjuntoAncho = datos.ancho,
-                adjuntoAlto = datos.alto,
-                adjuntoDuracionMs = datos.duracionMs,
-                adjuntoMiniatura = if (unaVez) "" else archivos.miniaturaDe(Uri.fromFile(local), clase),
-                adjuntoOnda = onda,
-                rutaLocal = local.absolutePath,
-                adjuntoEstado = "SUBIENDO",
-                unaVez = unaVez,
-                adjuntoForma = forma,
-                spoiler = spoiler && (clase == ClaseAdjunto.IMAGEN || clase == ClaseAdjunto.VIDEO),
-            )
-        )
+        dao.guardarMensaje(fila(datos, local, local.length(), archivos.miniaturaDe(Uri.fromFile(local), clase)))
 
         // El limite se comprueba aqui y no solo en el servidor para no cifrar y
         // transferir algo que va a ser rechazado de todas formas.
@@ -3065,6 +3107,82 @@ class Repositorio(
         }
 
         subirAdjunto(mensajeId, convId, clase, datos, local)
+    }
+
+    /** Mensaje id -> avance de 0 a 100 de los videos que se estan comprimiendo. */
+    private val _comprimiendo = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val comprimiendo: StateFlow<Map<String, Int>> = _comprimiendo
+
+    /**
+     * Comprime un video y lo sube. La burbuja aparece YA, con la miniatura del
+     * original: comprimir un minuto lleva segundos, y un chat que no muestra
+     * nada en ese rato parece colgado.
+     *
+     * Mientras comprime, el adjunto esta en SUBIENDO: asi la cola no lo manda
+     * antes de tiempo y, si la app muere a mitad, `rescatarSubidas` lo marca
+     * fallido como cualquier subida cortada. El avance va aparte, en
+     * [comprimiendo], porque no vale la pena persistirlo.
+     */
+    private suspend fun enviarVideoComprimido(
+        mensajeId: String,
+        convId: String,
+        uri: Uri,
+        original: DatosArchivo,
+        plan: PlanVideo.Plan.Comprimir,
+        fila: (DatosArchivo, File?, Long, String) -> MensajeEnt,
+    ) {
+        val nombre = original.nombre.substringBeforeLast('.').ifBlank { "video" } + ".mp4"
+        val f = if (original.ancho > 0 && original.alto > 0) {
+            plan.ladoCorto.toDouble() / minOf(original.ancho, original.alto)
+        } else 1.0
+        val previsto = original.copy(
+            nombre = nombre, mime = "video/mp4",
+            ancho = (original.ancho * f).toInt(), alto = (original.alto * f).toInt(),
+        )
+        dao.guardarMensaje(fila(previsto, null, plan.bytesEstimados, archivos.miniaturaDe(uri, ClaseAdjunto.VIDEO)))
+
+        val local = archivos.archivoDe(mensajeId, nombre)
+        _comprimiendo.update { it + (mensajeId to 0) }
+        val ok = try {
+            CompresorVideo.comprimir(contexto, uri, local, plan) { pct ->
+                _comprimiendo.update { if (mensajeId in it) it + (mensajeId to pct) else it }
+            }
+        } finally {
+            _comprimiendo.update { it - mensajeId }
+        }
+
+        if (!ok) {
+            // Si el aparato no pudo comprimirlo pero el original cabe, va el
+            // original: es peor para los datos, pero mejor que no mandarlo.
+            local.delete()
+            val cabe = CabeAdjunto.evaluar(original.bytes, ClaseAdjunto.VIDEO).cabe
+            val copia = archivos.archivoDe(mensajeId, original.nombre)
+            if (!cabe || !archivos.copiarDesde(uri, copia)) {
+                val motivo = if (cabe) "No se pudo leer el video." else "No se pudo comprimir el video."
+                dao.marcarFallido(mensajeId, motivo)
+                dao.estadoAdjunto(mensajeId, "FALLIDO")
+                _rechazos.tryEmit(motivo)
+                return
+            }
+            Log.w(TAG, "No se pudo comprimir el video; va el original")
+            dao.adjuntoPreparado(
+                mensajeId, copia.absolutePath, copia.length(), original.mime, original.nombre, original.ancho, original.alto,
+            )
+            subirAdjunto(mensajeId, convId, ClaseAdjunto.VIDEO, original.copy(bytes = copia.length()), copia)
+            return
+        }
+
+        val datos = previsto.copy(bytes = local.length())
+        dao.adjuntoPreparado(mensajeId, local.absolutePath, local.length(), datos.mime, datos.nombre, datos.ancho, datos.alto)
+        if (local.length() + CifradorArchivo.SOBRECOSTO > ClaseAdjunto.limite(ClaseAdjunto.VIDEO)) {
+            val motivo = "El video comprimido sigue pasando el limite de " +
+                Media.tamanoLegible(ClaseAdjunto.limite(ClaseAdjunto.VIDEO)) + "."
+            dao.marcarFallido(mensajeId, motivo)
+            dao.estadoAdjunto(mensajeId, "FALLIDO")
+            _rechazos.tryEmit(motivo)
+            return
+        }
+        subirAdjunto(mensajeId, convId, ClaseAdjunto.VIDEO, datos, local)
     }
 
     /**

@@ -539,6 +539,9 @@ private fun ChatAbierto(
         claveCambiada = runCatching { app.repo.claveCambiada(conversacionId) }.getOrNull()
     }
 
+    /** El escaner de documentos abierto. Ver `EscanerDocumentos`. */
+    var escaneando by remember { mutableStateOf(false) }
+
     /** La foto elegida que se esta editando antes de mandarla. Ver `EditorFotoChat`. */
     var fotoAEditar by remember { mutableStateOf<android.net.Uri?>(null) }
 
@@ -550,13 +553,13 @@ private fun ChatAbierto(
             foto = foto,
             pieInicial = texto.text.trim(),
             unaVezInicial = fotoUnaVez,
-            onEnviar = { lista, pie, unaVez, spoiler ->
+            onEnviar = { lista, pie, unaVez, spoiler, hd ->
                 fotoAEditar = null
                 if (!unaVez) texto = TextFieldValue("")
                 ambito.launch {
                     runCatching {
                         app.repo.enviarAdjunto(
-                            conversacionId, lista, ClaseAdjunto.IMAGEN, pie, unaVez = unaVez, spoiler = spoiler,
+                            conversacionId, lista, ClaseAdjunto.IMAGEN, pie, unaVez = unaVez, spoiler = spoiler, hd = hd,
                         )
                     }.onFailure { aviso = it.message }
                 }
@@ -610,11 +613,16 @@ private fun ChatAbierto(
         uri?.let {
             val mime = contexto.contentResolver.getType(it).orEmpty()
             // Una foto pasa por el editor, como en cualquier mensajero. Un GIF
-            // no -el editor lo dejaria quieto- ni un video, que se manda tal cual.
-            if (Media.claseDe(mime) == ClaseAdjunto.IMAGEN && mime != "image/gif") {
-                fotoUnaVez = unaVez
-                fotoAEditar = it
-            } else mandarArchivo(it, Media.claseDe(mime), unaVez = unaVez)
+            // no: el editor lo dejaria quieto. Un video pasa por la vista
+            // previa, que es donde se elige HD; un "ver una vez" sale directo.
+            when {
+                Media.claseDe(mime) == ClaseAdjunto.IMAGEN && mime != "image/gif" -> {
+                    fotoUnaVez = unaVez
+                    fotoAEditar = it
+                }
+                Media.claseDe(mime) == ClaseAdjunto.VIDEO && !unaVez -> variosAEnviar = listOf(it)
+                else -> mandarArchivo(it, Media.claseDe(mime), unaVez = unaVez)
+            }
         }
     }
 
@@ -630,10 +638,14 @@ private fun ChatAbierto(
             uris.size == 1 -> {
                 val it = uris[0]
                 val mime = contexto.contentResolver.getType(it).orEmpty()
-                if (Media.claseDe(mime) == ClaseAdjunto.IMAGEN && mime != "image/gif") {
-                    fotoUnaVez = false
-                    fotoAEditar = it
-                } else mandarArchivo(it, Media.claseDe(mime))
+                when {
+                    Media.claseDe(mime) == ClaseAdjunto.IMAGEN && mime != "image/gif" -> {
+                        fotoUnaVez = false
+                        fotoAEditar = it
+                    }
+                    Media.claseDe(mime) == ClaseAdjunto.VIDEO -> variosAEnviar = listOf(it)
+                    else -> mandarArchivo(it, Media.claseDe(mime))
+                }
             }
             else -> variosAEnviar = uris
         }
@@ -1731,6 +1743,10 @@ private fun ChatAbierto(
                 )
             },
             onDocumento = { elegirDocumento.launch(arrayOf("*/*")) },
+            onEscanear = {
+                hojaAdjuntar = false
+                escaneando = true
+            },
             onNotaVoz = { grabarNotaVoz() },
             onSticker = { hojaSticker = true },
             onUbicacion = { hojaUbicacion = true },
@@ -2027,12 +2043,28 @@ private fun ChatAbierto(
         HojaVariosAdjuntos(
             uris = uris,
             pieInicial = texto.text.trim(),
-            onEnviar = { pie, spoiler ->
+            onEnviar = { pie, spoiler, hd ->
                 variosAEnviar = null
                 texto = TextFieldValue("")
-                app.repo.enviarVarios(conversacionId, uris, pie, spoiler)
+                app.repo.enviarVarios(conversacionId, uris, pie, spoiler, hd)
             },
             onCerrar = { variosAEnviar = null },
+        )
+    }
+
+    if (escaneando) {
+        EscanerDocumentos(
+            onEnviar = { pdf ->
+                escaneando = false
+                ambito.launch {
+                    // Por el FileProvider: asi el PDF llega con su nombre y su tipo.
+                    runCatching {
+                        app.repo.enviarAdjunto(conversacionId, app.archivos.uriCompartible(pdf), ClaseAdjunto.DOCUMENTO)
+                    }.onFailure { aviso = it.message }
+                    pdf.delete()
+                }
+            },
+            onCerrar = { escaneando = false },
         )
     }
 

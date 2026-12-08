@@ -17,20 +17,30 @@ import coil3.compose.AsyncImage
 import com.wtfuck.app.ui.theme.*
 
 /**
- * Varias fotos o videos elegidos a la vez: se ven antes de mandarlos, con un
- * pie para el primero. Sin editor: editar diez fotos una por una no es lo que
- * quiere quien elige diez.
+ * Varias fotos o videos elegidos a la vez -o un solo video-: se ven antes de
+ * mandarlos, con un pie para el primero. Sin editor: editar diez fotos una por
+ * una no es lo que quiere quien elige diez.
+ *
+ * HD, como en WhatsApp: apagado, las fotos van con la calidad del ajuste y los
+ * videos a 720p; encendido, las fotos sin reducir y los videos a 1080p.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HojaVariosAdjuntos(uris: List<Uri>, pieInicial: String, onEnviar: (String, Boolean) -> Unit, onCerrar: () -> Unit) {
+fun HojaVariosAdjuntos(
+    uris: List<Uri>,
+    pieInicial: String,
+    /** pie, spoiler, hd */
+    onEnviar: (String, Boolean, Boolean) -> Unit,
+    onCerrar: () -> Unit,
+) {
     var pie by remember { mutableStateOf(pieInicial) }
     var spoiler by remember { mutableStateOf(false) }
+    var hd by remember { mutableStateOf(false) }
     val hoja = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onCerrar, sheetState = hoja, containerColor = BgSurface) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             Text(
-                "${uris.size} para enviar",
+                if (uris.size == 1) "Para enviar" else "${uris.size} para enviar",
                 color = TextoPrimario, fontWeight = FontWeight.Medium, fontSize = 18.sp,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -57,11 +67,25 @@ fun HojaVariosAdjuntos(uris: List<Uri>, pieInicial: String, onEnviar: (String, B
                 Text("Como spoiler: difuminadas hasta tocarlas", color = TextoSecundario, modifier = Modifier.weight(1f))
                 Switch(checked = spoiler, onCheckedChange = { spoiler = it })
             }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("HD", color = TextoPrimario, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (hd) "Más nítido y más pesado: gasta más datos de los dos lados."
+                        else "Calidad estándar: los videos salen a 720p.",
+                        color = TextoSecundario, fontSize = 12.sp,
+                    )
+                }
+                Switch(checked = hd, onCheckedChange = { hd = it })
+            }
             Button(
-                onClick = { onEnviar(pie.trim(), spoiler) },
+                onClick = { onEnviar(pie.trim(), spoiler, hd) },
                 colors = ButtonDefaults.buttonColors(containerColor = Cian, contentColor = TextoSobreAcento),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-            ) { Text("Enviar ${uris.size}") }
+            ) { Text(if (uris.size == 1) "Enviar" else "Enviar ${uris.size}") }
         }
     }
 }

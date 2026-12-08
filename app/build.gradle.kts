@@ -339,6 +339,11 @@ dependencies {
     implementation(libs.camera.view)
     // Las videonotas: grabar con la misma CameraX, sin otra biblioteca.
     implementation(libs.camera.video)
+    // Comprimir video antes de enviarlo (SD 720p / HD 1080p). Transformer usa
+    // los codificadores del aparato: no trae codecs propios ni habla con la red.
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.common)
     implementation(libs.coroutines.android)
 
     testImplementation(libs.junit4)

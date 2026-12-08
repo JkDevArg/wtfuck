@@ -49,6 +49,8 @@ fun HojaAdjuntar(
     onVideonota: () -> Unit,
     onDocumento: () -> Unit,
     onNotaVoz: () -> Unit,
+    /** Escanear un papel con la camara y mandarlo como PDF. Ver `EscanerDocumentos`. */
+    onEscanear: () -> Unit = {},
     onSticker: () -> Unit,
     onUbicacion: () -> Unit,
     onContacto: () -> Unit,
@@ -69,6 +71,7 @@ fun HojaAdjuntar(
         OpcionAdjunto("Ver una vez", Icons.Filled.LooksOne, Coral, onUnaVez),
         OpcionAdjunto("Videonota", Icons.Filled.RadioButtonChecked, Ambar, onVideonota),
         OpcionAdjunto("Documento", Icons.AutoMirrored.Filled.InsertDriveFile, Ambar, onDocumento),
+        OpcionAdjunto("Escanear", Icons.Filled.DocumentScanner, Ambar, onEscanear),
         OpcionAdjunto("Nota de voz", Icons.Filled.Mic, Coral, onNotaVoz),
         // Ya no dice "Sticker o GIF": son dos cosas separadas y este boton
         // abre el panel por la pestaña de stickers. Los GIFs tienen la suya.

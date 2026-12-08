@@ -220,7 +220,7 @@ private fun VistaImagen(m: MensajeEnt, local: File?, alTocar: () -> Unit) {
 
         when (m.adjuntoEstado) {
             "DESCARGANDO" -> CircularProgressIndicator(color = Cian, strokeWidth = 2.5.dp)
-            "SUBIENDO" -> InsigniaCentral(Icons.Filled.CloudUpload, "Subiendo", Ambar)
+            "SUBIENDO" -> InsigniaSubiendo(m.id)
             "FALLIDO" -> InsigniaCentral(Icons.Filled.ErrorOutline, "No se pudo", Coral)
             else -> when {
                 local == null -> InsigniaCentral(
@@ -237,6 +237,20 @@ private fun VistaImagen(m: MensajeEnt, local: File?, alTocar: () -> Unit) {
     if (visor && local != null) {
         VisorImagen(local, m.texto) { visor = false }
     }
+}
+
+/**
+ * "Subiendo", o "Comprimiendo N %" mientras el video se recomprime. El avance
+ * vive en memoria (`Repositorio.comprimiendo`): solo se escucha aqui, en las
+ * burbujas que de verdad estan subiendo.
+ */
+@Composable
+private fun InsigniaSubiendo(id: String) {
+    val repo = (LocalContext.current.applicationContext as WtfuckApp).repo
+    val comprimiendo by repo.comprimiendo.collectAsState()
+    val pct = comprimiendo[id]
+    if (pct != null) InsigniaCentral(Icons.Filled.Compress, "Comprimiendo $pct %", Ambar)
+    else InsigniaCentral(Icons.Filled.CloudUpload, "Subiendo", Ambar)
 }
 
 @Composable

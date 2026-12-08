@@ -1444,6 +1444,16 @@ interface ChatDao {
     @Query("SELECT * FROM mensaje WHERE esMio = 1 AND adjuntoEstado = 'SUBIENDO'")
     suspend fun subidasInterrumpidas(): List<MensajeEnt>
 
+    /**
+     * El archivo de un video que se comprimio despues de crear la fila.
+     * Ver `Repositorio.enviarVideoComprimido`.
+     */
+    @Query(
+        """UPDATE mensaje SET rutaLocal = :ruta, adjuntoBytes = :bytes, adjuntoMime = :mime,
+                  adjuntoNombre = :nombre, adjuntoAncho = :ancho, adjuntoAlto = :alto WHERE id = :id"""
+    )
+    suspend fun adjuntoPreparado(id: String, ruta: String, bytes: Long, mime: String, nombre: String, ancho: Int, alto: Int)
+
     /** Todo lo que ocupa cache, para la pantalla de almacenamiento. */
     @Query("SELECT * FROM mensaje WHERE rutaLocal IS NOT NULL")
     suspend fun conArchivoLocal(): List<MensajeEnt>

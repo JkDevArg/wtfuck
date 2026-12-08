@@ -1127,13 +1127,17 @@ private fun EditorAudio(publicando: Boolean, error: String?, onPublicar: (Estado
 fun EditorFotoChat(
     foto: Uri,
     pieInicial: String,
-    /** El tercer valor es "ver una vez" y el cuarto "spoiler". Ver `CargaAdjunto`. */
-    onEnviar: (Uri, String, Boolean, Boolean) -> Unit,
+    /**
+     * El tercer valor es "ver una vez", el cuarto "spoiler" y el quinto HD.
+     * Ver `CargaAdjunto` y `Repositorio.enviarAdjunto`.
+     */
+    onEnviar: (Uri, String, Boolean, Boolean, Boolean) -> Unit,
     onCerrar: () -> Unit,
     unaVezInicial: Boolean = false,
 ) {
     var unaVez by remember { mutableStateOf(unaVezInicial) }
     var spoiler by remember { mutableStateOf(false) }
+    var hd by remember { mutableStateOf(false) }
     var hayTrabajo by remember { mutableStateOf(false) }
     var confirmarSalir by remember { mutableStateOf(false) }
     val intentarCerrar: () -> Unit = { if (hayTrabajo) confirmarSalir = true else onCerrar() }
@@ -1160,6 +1164,24 @@ fun EditorFotoChat(
                                 tint = if (spoiler) Cian else Color.White,
                             )
                         }
+                    }
+                    // HD: la foto sale sin reducir. Apagado, con la calidad del
+                    // ajuste de Almacenamiento, como siempre.
+                    Box(
+                        Modifier
+                            .padding(end = 8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (hd) Cian else Color.Transparent)
+                            .border(2.dp, if (hd) Cian else Color.White, RoundedCornerShape(6.dp))
+                            .clickable { hd = !hd }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .semantics {
+                                contentDescription = "HD"
+                                stateDescription = if (hd) "encendido" else "apagado"
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("HD", color = if (hd) TextoSobreAcento else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     // El "1" de WhatsApp: encendido, la foto se ve una vez.
                     Box(
@@ -1193,7 +1215,7 @@ fun EditorFotoChat(
                         publicando = false,
                         error = null,
                         onTrabajo = { hayTrabajo = true },
-                        onListo = { uri, _, pie -> onEnviar(uri, if (unaVez) "" else pie, unaVez, spoiler && !unaVez) },
+                        onListo = { uri, _, pie -> onEnviar(uri, if (unaVez) "" else pie, unaVez, spoiler && !unaVez, hd) },
                         fotoInicial = foto,
                         proporciones = Proporcion.entries,
                         etiqueta = if (unaVez) "Enviar · ver una vez" else "Enviar",

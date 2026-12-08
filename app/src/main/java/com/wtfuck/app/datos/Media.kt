@@ -12,6 +12,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.exifinterface.media.ExifInterface
+import android.util.Log
 import com.wtfuck.protocol.ClaseAdjunto
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -354,6 +355,45 @@ object Media {
      * Sin esto las fotos de camara salen acostadas en la miniatura: la camara
      * guarda el sensor tal cual y anota la orientacion aparte.
      */
+    /** Las etiquetas EXIF que dicen donde se saco la foto. */
+    private val ETIQUETAS_UBICACION = listOf(
+        ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
+        ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_GPS_PROCESSING_METHOD, ExifInterface.TAG_GPS_AREA_INFORMATION,
+        ExifInterface.TAG_GPS_IMG_DIRECTION, ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
+        ExifInterface.TAG_GPS_SPEED, ExifInterface.TAG_GPS_SPEED_REF,
+        ExifInterface.TAG_GPS_TRACK, ExifInterface.TAG_GPS_TRACK_REF,
+        ExifInterface.TAG_GPS_DEST_LATITUDE, ExifInterface.TAG_GPS_DEST_LATITUDE_REF,
+        ExifInterface.TAG_GPS_DEST_LONGITUDE, ExifInterface.TAG_GPS_DEST_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_DEST_BEARING, ExifInterface.TAG_GPS_DEST_BEARING_REF,
+        ExifInterface.TAG_GPS_DEST_DISTANCE, ExifInterface.TAG_GPS_DEST_DISTANCE_REF,
+    )
+
+    /**
+     * Borra la ubicacion del EXIF de una foto que va a salir sin reescribir.
+     *
+     * Sin recomprimir: ExifInterface reescribe solo el bloque de metadatos, la
+     * imagen queda byte a byte igual. La orientacion se conserva, porque una
+     * foto que no se reescribio depende de ella para verse derecha.
+     *
+     * Devuelve false si no se pudo (un formato que ExifInterface lee pero no
+     * escribe, como HEIF). Una foto que no trae GPS da true sin tocar nada.
+     */
+    fun quitarUbicacion(archivo: java.io.File): Boolean = runCatching {
+        val exif = ExifInterface(archivo.absolutePath)
+        val tiene = ETIQUETAS_UBICACION.any { exif.getAttribute(it) != null }
+        if (tiene) {
+            ETIQUETAS_UBICACION.forEach { exif.setAttribute(it, null) }
+            exif.saveAttributes()
+        }
+        true
+    }.getOrElse {
+        Log.w("Media", "No se pudo quitar la ubicacion de ${archivo.name}: ${it.message}")
+        false
+    }
+
     /**
      * `internal` y no privada: la usa tambien `Stickers`.
      *

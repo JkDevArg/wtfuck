@@ -92,6 +92,16 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.7",
+            fecha = "07/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Fotos y videos en HD: al enviar, toca \"HD\". La foto va sin reducir y el video a 1080p. Sin HD, los videos ahora salen comprimidos a 720p y pesan mucho menos."),
+                Cambio(TipoCambio.NUEVO, "Escanear documentos: en Adjuntar → Escanear, saca una foto del papel, ajusta las cuatro esquinas y se envía como PDF. Puedes juntar varias páginas y elegir color, grises o blanco y negro."),
+                Cambio(TipoCambio.MEJORA, "Un video que no cabía por pesar demasiado ahora se comprime para que quepa. Mientras se comprime, la burbuja muestra el avance."),
+                Cambio(TipoCambio.SEGURIDAD, "Las fotos que salen sin reducir ya no llevan la ubicación donde se sacaron, y los videos comprimidos tampoco."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.6",
             fecha = "07/12/2026",
             cambios = listOf(
