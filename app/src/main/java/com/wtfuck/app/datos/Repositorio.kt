@@ -1340,7 +1340,14 @@ class Repositorio(
                         especial = claseDe(carga),
                         // Se guarda la carga tal como vino, sin desarmarla en
                         // columnas: ver `MensajeEnt.especialJson`.
-                        especialJson = if (claseDe(carga).isEmpty()) "" else {
+                        especialJson = if (claseDe(carga).isEmpty()) {
+                            // Un texto con llamada programada: el texto se
+                            // guarda como texto, y la carga entera aparte
+                            // para dibujar la tarjeta. Ver `LlamadasProgramadas`.
+                            if (cita?.llamadaProgramada != null) {
+                                jsonApp.encodeToString(Carga.serializer(), carga!!)
+                            } else ""
+                        } else {
                             jsonApp.encodeToString(Carga.serializer(), carga!!)
                         },
                         // Botones de menu de un bot: viajan en Carga.Texto (clase
@@ -5449,6 +5456,35 @@ class Repositorio(
             )
         )
         despachar()
+    }
+
+    /**
+     * Programa una llamada: un texto con la tarjeta. Ver `LlamadasProgramadas`.
+     * Sale como un mensaje mas; el servidor ve un texto.
+     */
+    suspend fun programarLlamada(convId: String, titulo: String, cuandoMs: Long, conVideo: Boolean): String {
+        require(cuandoMs > System.currentTimeMillis()) { "Elige una hora que todavía no haya pasado." }
+        val lp = LlamadasProgramadas.segura(LlamadaProgramada(titulo, cuandoMs, conVideo))
+            ?: error("Esa fecha no es válida.")
+        val cuerpo = LlamadasProgramadas.textoPlano(lp)
+        val id = UUID.randomUUID().toString()
+        dao.guardarMensaje(
+            MensajeEnt(
+                id = id,
+                conversacionId = convId,
+                autor = sesion.username.orEmpty(),
+                esMio = true,
+                texto = cuerpo,
+                creadoEn = horaParaMio(convId),
+                estado = EstadoEnvio.PENDIENTE.name,
+                especialJson = jsonApp.encodeToString(
+                    Carga.serializer(),
+                    Carga.Texto(cuerpo = cuerpo, llamadaProgramada = lp),
+                ),
+            )
+        )
+        despachar()
+        return id
     }
 
     /** Las etiquetas de un grupo: username -> etiqueta. Sin las quitadas. */

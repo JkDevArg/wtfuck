@@ -38,6 +38,21 @@ import kotlinx.serialization.Serializable
 const val RUTA_LLAMADAS = "/v1/llamadas"
 
 /**
+ * Una llamada programada, dentro de un texto (`Carga.Texto.llamadaProgramada`).
+ *
+ * Solo datos para dibujar una tarjeta: el servidor no la ve ni la agenda. A la
+ * hora, alguien llama como siempre. El cuerpo del texto dice lo mismo en
+ * palabras, para quien no sabe dibujarla. Ver `LlamadasProgramadas` en la app.
+ */
+@Serializable
+data class LlamadaProgramada(
+    val titulo: String,
+    /** Epoch ms de cuando empieza. */
+    val cuandoMs: Long,
+    val conVideo: Boolean = false,
+)
+
+/**
  * Tope de personas en una llamada.
  *
  * Cuatro. Sin servidor de medios la llamada es en MALLA: cada uno se conecta

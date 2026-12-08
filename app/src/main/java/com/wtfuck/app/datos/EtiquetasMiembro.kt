@@ -28,7 +28,7 @@ object EtiquetasMiembro {
      * código, para no partir un emoji). `null` sigue siendo `null`: "no la
      * toco" no es lo mismo que "la quité" (`""`).
      */
-    fun limpiar(s: String?): String? {
+    fun limpiar(s: String?, max: Int = MAX): String? {
         if (s == null) return null
         val sinControl = buildString {
             s.codePoints().forEach { c ->
@@ -41,8 +41,8 @@ object EtiquetasMiembro {
         }
         val colapsada = sinControl.trim().replace(Regex("\\s+"), " ")
         val n = colapsada.codePointCount(0, colapsada.length)
-        return if (n <= MAX) colapsada
-        else colapsada.substring(0, colapsada.offsetByCodePoints(0, MAX)).trimEnd()
+        return if (n <= max) colapsada
+        else colapsada.substring(0, colapsada.offsetByCodePoints(0, max)).trimEnd()
     }
 
     /**

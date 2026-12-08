@@ -487,6 +487,7 @@ private fun ChatAbierto(
     var hojaContacto by remember { mutableStateOf(false) }
     var hojaEncuesta by remember { mutableStateOf(false) }
     var hojaEvento by remember { mutableStateOf(false) }
+    var hojaProgramarLlamada by remember { mutableStateOf(false) }
     var hojaEmoji by remember { mutableStateOf(false) }
     var hojaSticker by remember { mutableStateOf(false) }
     /**
@@ -1797,6 +1798,8 @@ private fun ChatAbierto(
             onContacto = { hojaContacto = true },
             onEncuesta = { hojaEncuesta = true },
             onEvento = { hojaEvento = true },
+            onLlamadaProgramada = { hojaProgramarLlamada = true },
+            puedeLlamada = chat?.soyMiembro == true && chat.tipo != "canal" && chat.tipo != "notas",
             // El permiso real lo resuelve el servidor al registrar el mensaje.
             // Esto solo evita ofrecer una puerta que va a dar 403.
             //
@@ -1884,6 +1887,19 @@ private fun ChatAbierto(
                 }
             },
             onCerrar = { hojaEncuesta = false },
+        )
+    }
+
+    if (hojaProgramarLlamada) {
+        HojaProgramarLlamada(
+            onProgramar = { titulo, cuando, conVideo ->
+                hojaProgramarLlamada = false
+                ambito.launch {
+                    runCatching { app.repo.programarLlamada(conversacionId, titulo, cuando, conVideo) }
+                        .onFailure { aviso = it.message }
+                }
+            },
+            onCerrar = { hojaProgramarLlamada = false },
         )
     }
 
@@ -2599,7 +2615,11 @@ private fun Burbuja(
      * dos lados, y quien envio se reconoce por el lado y por el check, que es
      * como se reconoce en cualquier mensajero.
      */
-    val esEspecial = m.especial.isNotBlank() && !m.retirado
+    /** Si es una llamada programada. Ver `LlamadasProgramadas`. */
+    val programada = remember(m.especial, m.especialJson) {
+        com.wtfuck.app.datos.LlamadasProgramadas.deFila(m.especial, m.especialJson)
+    }
+    val esEspecial = (m.especial.isNotBlank() || programada != null) && !m.retirado
 
     /**
      * Si dentro de la burbuja hay algo que tocar.
@@ -2609,7 +2629,7 @@ private fun Burbuja(
      * encuesta tiene entre dos y doce controles y fusionarla los borra.
      */
     val seOpera = m.especial == ClaseContenido.ENCUESTA ||
-        m.especial == ClaseContenido.EVENTO
+        m.especial == ClaseContenido.EVENTO || programada != null
 
     val fondo: Color = when {
         // Un sticker va suelto, sin burbuja: encerrarlo en un rectangulo de
@@ -2794,6 +2814,8 @@ private fun Burbuja(
                     Spacer(Modifier.width(6.dp))
                     Text("Mensaje eliminado", color = TextoTerciario, fontSize = 15.sp)
                 }
+            } else if (programada != null) {
+                TarjetaLlamadaProgramada(m, programada, onDevolverLlamada)
             } else if (esEspecial) {
                 ContenidoEspecialBurbuja(m, onAbrirContacto, onDevolverLlamada)
             } else {

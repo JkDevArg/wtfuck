@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Mic
@@ -276,6 +278,10 @@ fun CapaLlamada() {
             }
 
 
+            // Las reacciones, aunque los controles esten escondidos: mientras
+            // se mira algo es justo cuando la gente reacciona.
+            ReaccionesFlotantes(servicio.reacciones)
+
             AnimatedVisibility(visible = controles, enter = fadeIn(), exit = fadeOut()) {
             Column(
                 Modifier
@@ -411,6 +417,9 @@ fun CapaLlamada() {
                         )
                     }
 
+                    // Quien pidio la palabra, en orden. Ver `GestosLlamada`.
+                    LineaManos(e.manos, e.miMano)
+
                     // En una llamada de grupo, de donde sale.
                     //
                     // Quien recibe veia solo "@tatiana" y no tenia como saber
@@ -492,6 +501,14 @@ fun CapaLlamada() {
                         // todavia no contesto es cortarsela antes de hablar.
                         onAnadir = if (e.grupo.isBlank() && e.fase == EstadoLlamada.Fase.EN_CURSO) {
                             { anadiendo = true }
+                        } else null,
+                        // Solo con la llamada andando: antes no hay canal
+                        // por donde mandarlas ni nadie que las vea.
+                        onReaccionar = if (e.fase == EstadoLlamada.Fase.EN_CURSO) {
+                            { emoji -> servicio.reaccionar(emoji) }
+                        } else null,
+                        onMano = if (e.fase == EstadoLlamada.Fase.EN_CURSO) {
+                            { servicio.alternarMano() }
                         } else null,
                         onSilenciar = servicio::silenciar,
                         onCamara = servicio::camara,
@@ -903,9 +920,18 @@ private fun BotonesEnCurso(
      * a veces no cabe.
      */
     onAnadir: (() -> Unit)? = null,
+    /** Reaccionar con un emoji. `null` lo esconde: ver `GestosLlamada`. */
+    onReaccionar: ((String) -> Unit)? = null,
+    /** Levantar o bajar la mano. `null` lo esconde. */
+    onMano: (() -> Unit)? = null,
     onColgar: () -> Unit,
 ) {
+    var eligiendoReaccion by remember { mutableStateOf(false) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (eligiendoReaccion && onReaccionar != null) {
+            SelectorReaccion(onElegir = onReaccionar)
+            Spacer(Modifier.height(16.dp))
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -943,6 +969,21 @@ private fun BotonesEnCurso(
                     if (e.presentoYo) "Dejar de presentar" else "Modo cine",
                     activo = e.presentoYo,
                     onClick = onCine,
+                )
+            }
+            onReaccionar?.let {
+                BotonChico(
+                    Icons.Filled.EmojiEmotions,
+                    if (eligiendoReaccion) "Cerrar reacciones" else "Reaccionar",
+                    activo = eligiendoReaccion,
+                ) { eligiendoReaccion = !eligiendoReaccion }
+            }
+            onMano?.let {
+                BotonChico(
+                    Icons.Filled.PanTool,
+                    if (e.miMano) "Bajar la mano" else "Levantar la mano",
+                    activo = e.miMano,
+                    onClick = it,
                 )
             }
         }

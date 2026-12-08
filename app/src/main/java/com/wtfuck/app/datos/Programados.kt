@@ -56,6 +56,9 @@ object Programados {
 
     const val ESTADO = "PROGRAMADO"
 
+    /** La ventana de la segunda alarma. Ver `armar`. */
+    const val VENTANA_MS = 10 * 60_000L
+
     private const val TAG = "Programados"
     private const val TRABAJO = "wtfuck-programados"
 
@@ -66,9 +69,16 @@ object Programados {
             ctx, 0, Intent(ctx, Receptor::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // Una segunda alarma, con su propio PendingIntent para que no pise a la
+        // primera. Ver abajo.
+        val piVentana = PendingIntent.getBroadcast(
+            ctx, 1, Intent(ctx, Receptor::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val trabajos = runCatching { WorkManager.getInstance(ctx) }.getOrNull()
         if (proximo == null) {
             alarmas?.cancel(pi)
+            alarmas?.cancel(piVentana)
             trabajos?.cancelUniqueWork(TRABAJO)
             return
         }
@@ -76,6 +86,14 @@ object Programados {
         // da por defecto, y un mensaje que sale cinco minutos tarde no justifica
         // mandar a la persona a los ajustes del sistema.
         alarmas?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, proximo, pi)
+        // Pero "inexacta" puede ser MUY inexacta: el sistema le da una ventana
+        // de hasta el 75 % de lo que falta. Puesta a las 16:20 para las 16:55,
+        // salia hasta a las 17:21, y un aviso de llamada que llega despues de
+        // la llamada no avisa de nada. Esta otra tiene ventana de 10 minutos
+        // —lo minimo que Android acepta sin el permiso de exactas— aunque no
+        // despierta en reposo profundo; para eso queda la de arriba. La que
+        // llegue primero hace el trabajo y la otra no encuentra nada.
+        alarmas?.setWindow(AlarmManager.RTC_WAKEUP, proximo, VENTANA_MS, piVentana)
         val espera = (proximo - System.currentTimeMillis()).coerceAtLeast(0)
         trabajos?.enqueueUniqueWork(
             TRABAJO, ExistingWorkPolicy.REPLACE,

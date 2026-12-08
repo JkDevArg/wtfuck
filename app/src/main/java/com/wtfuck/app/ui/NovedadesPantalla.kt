@@ -92,6 +92,16 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.11",
+            fecha = "08/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Reacciones en las llamadas: toca la carita y elige un emoji; sube por la pantalla de todos con tu nombre. También puedes levantar la mano para pedir la palabra, y se ve quién la levantó primero."),
+                Cambio(TipoCambio.NUEVO, "Llamadas programadas: en Adjuntar → Llamada, elige título, día, hora y si es de voz o video. Llega como una tarjeta con \"Avisarme antes\" y, a la hora, \"Llamar ahora\"."),
+                Cambio(TipoCambio.SEGURIDAD, "Las reacciones y la mano viajan directo entre los teléfonos de la llamada, por el mismo canal cifrado que la voz: el servidor no se entera."),
+                Cambio(TipoCambio.MEJORA, "Los recordatorios y los mensajes programados llegan más a tiempo: antes Android podía retrasarlos bastante cuando faltaba mucho; ahora, como mucho unos minutos."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.10",
             fecha = "08/12/2026",
             cambios = listOf(

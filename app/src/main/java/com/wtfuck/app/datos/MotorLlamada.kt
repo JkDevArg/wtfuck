@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.DataChannel
 import org.webrtc.Camera1Enumerator
 import org.webrtc.Camera2Enumerator
 import org.webrtc.DefaultVideoDecoderFactory
@@ -97,6 +98,16 @@ interface OyenteLlamada {
 
     /** Llego una pista remota. El servicio decide si la pinta o solo la oye. */
     fun onPistaRemota(pista: MediaStreamTrack)
+
+    /** Llego un gesto por el canal de datos, tal cual. Ver `GestosLlamada`. */
+    fun onGesto(texto: String) = Unit
+
+    /**
+     * El canal de gestos con este aparato quedo abierto. Es el momento de
+     * contarle lo que ya es estado —una mano que estaba levantada antes de que
+     * conectara— porque el canal no guarda lo que paso antes de abrirse.
+     */
+    fun onCanalGestos() = Unit
 }
 
 /**
@@ -216,6 +227,46 @@ class MotorWebRtc(
     private val fabrica = FabricaWebRtc.obtener(ctx)
 
     private val pc: PeerConnection = crearConexion()
+
+    /**
+     * Reacciones y mano levantada. Ver `GestosLlamada`.
+     *
+     * NEGOCIADO (mismo id en las dos puntas) y creado antes de la oferta: asi
+     * entra en el SDP desde el principio y no hace falta renegociar. Con una
+     * version vieja del otro lado el `m=application` se acepta igual y el
+     * canal simplemente no tiene a nadie escuchando.
+     */
+    private val canal: DataChannel? = runCatching {
+        pc.createDataChannel(
+            GestosLlamada.ETIQUETA_CANAL,
+            DataChannel.Init().apply {
+                negotiated = true
+                id = GestosLlamada.ID_CANAL
+                ordered = true
+            },
+        )
+    }.onFailure { Log.w(TAG, "Sin canal de gestos: ${it.message}") }.getOrNull()?.also { c ->
+        c.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(p0: Long) = Unit
+            override fun onStateChange() {
+                if (!colgado.get() && c.state() == DataChannel.State.OPEN) oyente.onCanalGestos()
+            }
+            override fun onMessage(b: DataChannel.Buffer) {
+                if (b.binary || colgado.get()) return
+                val bytes = ByteArray(b.data.remaining()).also { b.data.get(it) }
+                oyente.onGesto(String(bytes, Charsets.UTF_8))
+            }
+        })
+    }
+
+    /** Manda un gesto a este aparato. Sin canal abierto no hace nada. */
+    fun enviarGesto(texto: String) {
+        val c = canal ?: return
+        if (colgado.get() || c.state() != DataChannel.State.OPEN) return
+        runCatching {
+            c.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(texto.toByteArray(Charsets.UTF_8)), false))
+        }
+    }
 
     /**
      * Candidatos que llegaron ANTES de tener descripcion remota.
@@ -451,6 +502,13 @@ class MotorWebRtc(
         // [MediosLocales], que es de la llamada entera y no de este motor:
         // soltarlos aqui dejaria a los OTROS motores con pistas muertas.
         // Quien creo los medios los libera cuando termina la llamada.
+        // El canal ANTES que la conexion, como hace el ejemplo de WebRTC: es un
+        // objeto nativo aparte que la conexion no libera por nosotros.
+        canal?.let { c ->
+            runCatching { c.unregisterObserver() }
+            runCatching { c.close() }
+            runCatching { c.dispose() }
+        }
         runCatching { pc.dispose() }
     }
 

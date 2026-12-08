@@ -241,6 +241,16 @@ sealed interface Carga {
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         val etiquetaMiembro: String? = null,
+        /**
+         * Una llamada programada. El cuerpo la cuenta en palabras para quien
+         * no la sabe dibujar. Ver [LlamadaProgramada].
+         *
+         * En un texto y no en un `Evento`: crear eventos pide un permiso que
+         * en una directa nadie tiene, y entre dos es donde mas se programa.
+         */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val llamadaProgramada: LlamadaProgramada? = null,
     ) : Carga
 
     /**

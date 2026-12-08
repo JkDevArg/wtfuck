@@ -56,6 +56,10 @@ fun HojaAdjuntar(
     onContacto: () -> Unit,
     onEncuesta: () -> Unit,
     onEvento: () -> Unit,
+    /** Programar una llamada. Ver `LlamadasProgramadas`. */
+    onLlamadaProgramada: () -> Unit = {},
+    /** Si se ofrece: cualquiera que pueda escribir, menos en canales y notas. */
+    puedeLlamada: Boolean = false,
     /**
      * Las encuestas y los eventos piden permiso propio, y NO el mismo: el rol
      * `miembro` trae `encuesta.crear` pero no `evento.crear`, porque un evento
@@ -85,6 +89,8 @@ fun HojaAdjuntar(
             .takeIf { puedeEncuesta },
         OpcionAdjunto("Evento", Icons.Filled.Event, Cian, onEvento)
             .takeIf { puedeEvento },
+        OpcionAdjunto("Llamada", Icons.Filled.EventAvailable, Coral, onLlamadaProgramada)
+            .takeIf { puedeLlamada },
     )
 
     ModalBottomSheet(

@@ -87,9 +87,22 @@ data class EstadoLlamada(
      * arrastrar el username hasta el servicio para volver a compararlo.
      */
     val presentoYo: Boolean = false,
+    /**
+     * Quienes tienen la mano levantada (username -> cuando), sin mi. Ver
+     * `GestosLlamada`. Solo de esta llamada: no se guarda en ningun lado.
+     */
+    val manos: Map<String, Long> = emptyMap(),
+    /** Si la tengo levantada yo. */
+    val miMano: Boolean = false,
 ) {
     enum class Fase { SONANDO, CONECTANDO, EN_CURSO, TERMINADA }
 }
+
+/**
+ * Una reaccion que hay que dibujar. Es un evento, no estado: sube por la
+ * pantalla y se va. [quien] vacio = mia.
+ */
+data class ReaccionEnLlamada(val quien: String, val emoji: String, val en: Long)
 
 /**
  * El servicio de llamadas: junta N motores WebRTC con la señalizacion cifrada.
@@ -197,6 +210,13 @@ class ServicioLlamadas(
 
     private val _estado = MutableStateFlow<EstadoLlamada?>(null)
     val estado: StateFlow<EstadoLlamada?> = _estado.asStateFlow()
+
+    /** Ver [ReaccionEnLlamada]. Con buffer: un evento perdido no se recupera. */
+    private val _reacciones = kotlinx.coroutines.flow.MutableSharedFlow<ReaccionEnLlamada>(extraBufferCapacity = 32)
+    val reacciones: kotlinx.coroutines.flow.SharedFlow<ReaccionEnLlamada> = _reacciones
+
+    /** Ver `GestosLlamada.Ritmo`. */
+    private val ritmoReacciones = GestosLlamada.Ritmo()
 
     /**
      * Los videos remotos, por dispositivo.
@@ -605,6 +625,48 @@ class ServicioLlamadas(
         limpiar(null)
     }
 
+    /** Una reaccion mia, a todos los de la llamada. */
+    fun reaccionar(emoji: String) {
+        val e = _estado.value ?: return
+        if (e.fase != EstadoLlamada.Fase.EN_CURSO || emoji !in GestosLlamada.REACCIONES) return
+        val ahora = System.currentTimeMillis()
+        if (!ritmoReacciones.deja("", ahora)) return
+        val texto = GestosLlamada.codificar(GestosLlamada.Gesto.Reaccion(emoji))
+        motores.values.forEach { it.enviarGesto(texto) }
+        _reacciones.tryEmit(ReaccionEnLlamada("", emoji, ahora))
+    }
+
+    /** Levantar o bajar mi mano. */
+    fun alternarMano() {
+        val e = _estado.value ?: return
+        val nueva = !e.miMano
+        val texto = GestosLlamada.codificar(GestosLlamada.Gesto.Mano(nueva))
+        motores.values.forEach { it.enviarGesto(texto) }
+        _estado.value = e.copy(miMano = nueva)
+    }
+
+    /** Un gesto que llego de [dispositivoId]. */
+    private fun gestoEntrante(dispositivoId: String, texto: String) {
+        val e = _estado.value ?: return
+        val quien = e.participantes[dispositivoId] ?: return
+        val ahora = System.currentTimeMillis()
+        when (val g = GestosLlamada.leer(texto)) {
+            is GestosLlamada.Gesto.Reaccion ->
+                if (ritmoReacciones.deja(quien, ahora)) _reacciones.tryEmit(ReaccionEnLlamada(quien, g.emoji, ahora))
+            is GestosLlamada.Gesto.Mano -> {
+                // Con varios aparatos de la misma persona, la primera vez
+                // que la levanto es la que cuenta para el turno.
+                val manos = if (g.arriba) {
+                    if (quien in e.manos) e.manos else e.manos + (quien to ahora)
+                } else {
+                    e.manos - quien
+                }
+                if (manos != e.manos) _estado.value = e.copy(manos = manos)
+            }
+            null -> Log.w(TAG, "Gesto desconocido de $dispositivoId: se ignora")
+        }
+    }
+
     fun silenciar() {
         val e = _estado.value ?: return
         val nuevo = !e.silenciado
@@ -821,6 +883,8 @@ class ServicioLlamadas(
                                 } else {
                                     e.participantes
                                 },
+                                // Quien se fue no puede seguir pidiendo turno.
+                                manos = if (terminado && quien != null) e.manos - quien else e.manos,
                                 // Se marca CAIDO, no se saca de la lista: para
                                 // el servidor esa persona sigue en la llamada
                                 // —no colgo— y decir "no entro" seria mentir.
@@ -851,6 +915,17 @@ class ServicioLlamadas(
                                     ambito.launch { colgar(FinLlamada.FALLO_RED) }
                             }
                         }
+                    }
+                }
+
+                override fun onGesto(texto: String) = gestoEntrante(dispositivoId, texto)
+
+                override fun onCanalGestos() {
+                    // Lo que ya es estado, para quien acaba de conectar.
+                    if (_estado.value?.miMano == true) {
+                        motores[dispositivoId]?.enviarGesto(
+                            GestosLlamada.codificar(GestosLlamada.Gesto.Mano(true))
+                        )
                     }
                 }
 
