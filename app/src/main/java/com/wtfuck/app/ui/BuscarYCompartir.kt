@@ -243,7 +243,7 @@ fun HojaUbicacion(
                     Text("Pedir su ubicación", color = TextoPrimario)
                 }
                 Text(
-                    "Le llega un mensaje con un botón para compartirla. Nada se envía solo: decide quien la recibe.",
+                    "Le llega un mensaje con un botón para compartirla. Nada se envía solo: decide quién la recibe.",
                     color = TextoTerciario,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp),
