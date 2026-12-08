@@ -2357,7 +2357,7 @@ class Repositorio(
                 if (!r.isSuccessful || !tipo.contains("html", ignoreCase = true)) return@runCatching null
                 // Con tope: solo hace falta la cabecera, y una pagina de 50 MB
                 // no puede gastar los datos de nadie.
-                val bytes = r.body?.byteStream()?.use { it.readNBytes(512 * 1024) } ?: return@runCatching null
+                val bytes = r.body?.byteStream()?.use { VistaPreviaHtml.leerConTope(it, 512 * 1024) } ?: return@runCatching null
                 String(bytes, Charsets.UTF_8) to r.request.url.toString()
             }
             val meta = VistaPreviaHtml.extraer(html, final)
@@ -2375,7 +2375,7 @@ class Repositorio(
         val pedido = okhttp3.Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android) wtfuck").build()
         val bytes = httpPrevia.newCall(pedido).execute().use { r ->
             if (!r.isSuccessful || r.header("Content-Type").orEmpty().startsWith("image/").not()) return@runCatching ""
-            r.body?.byteStream()?.use { it.readNBytes(3 * 1024 * 1024) } ?: return@runCatching ""
+            r.body?.byteStream()?.use { VistaPreviaHtml.leerConTope(it, 3 * 1024 * 1024) } ?: return@runCatching ""
         }
         val limites = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)

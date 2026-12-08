@@ -129,6 +129,27 @@ object VistaPreviaHtml {
             .removePrefix("www.").lowercase()
 
     /** Resuelve una ruta relativa de imagen contra la pagina. */
+    /**
+     * Hasta `tope` bytes de `entrada`, o menos si se acaba antes. Lo mismo que
+     * `InputStream.readNBytes(int)`, que en Android recien existe desde la
+     * API 33: con minSdk 26, en Android 8 a 12 lanzaba NoSuchMethodError,
+     * el `runCatching` de quien llama se lo tragaba y la vista previa no
+     * salia nunca, sin un solo aviso.
+     */
+    fun leerConTope(entrada: java.io.InputStream, tope: Int): ByteArray {
+        require(tope >= 0)
+        val salida = java.io.ByteArrayOutputStream(minOf(tope, 64 * 1024))
+        val trozo = ByteArray(8 * 1024)
+        var faltan = tope
+        while (faltan > 0) {
+            val n = entrada.read(trozo, 0, minOf(trozo.size, faltan))
+            if (n < 0) break
+            salida.write(trozo, 0, n)
+            faltan -= n
+        }
+        return salida.toByteArray()
+    }
+
     fun resolver(base: String, ruta: String): String = when {
         ruta.startsWith("http://") || ruta.startsWith("https://") -> ruta
         ruta.startsWith("//") -> base.substringBefore(':') + ":" + ruta

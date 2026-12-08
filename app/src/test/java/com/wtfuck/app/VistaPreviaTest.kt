@@ -78,4 +78,35 @@ class VistaPreviaTest {
         val m = VistaPreviaHtml.extraer("<head><meta property=\"og:title\" content=\"$largo\"></head>", "https://x.com")
         assertEquals(200, m.titulo.length)
     }
+
+    @Test
+    fun `leer con tope corta en el tope`() {
+        val datos = ByteArray(100_000) { it.toByte() }
+        val leido = VistaPreviaHtml.leerConTope(datos.inputStream(), 20_000)
+        assertTrue(datos.copyOf(20_000).contentEquals(leido))
+    }
+
+    @Test
+    fun `leer con tope devuelve todo si es mas corto`() {
+        val datos = "<html>hola</html>".toByteArray()
+        assertTrue(datos.contentEquals(VistaPreviaHtml.leerConTope(datos.inputStream(), 512 * 1024)))
+        assertEquals(0, VistaPreviaHtml.leerConTope(ByteArray(0).inputStream(), 10).size)
+    }
+
+    @Test
+    fun `leer con tope junta lecturas parciales`() {
+        // Como un socket: entrega de a pocos bytes por vez.
+        val datos = ByteArray(30_000) { (it * 7).toByte() }
+        val goteo = object : java.io.InputStream() {
+            var i = 0
+            override fun read(): Int = if (i < datos.size) datos[i++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (i >= datos.size) return -1
+                val n = minOf(len, 3, datos.size - i)
+                System.arraycopy(datos, i, b, off, n); i += n
+                return n
+            }
+        }
+        assertTrue(datos.copyOf(25_000).contentEquals(VistaPreviaHtml.leerConTope(goteo, 25_000)))
+    }
 }
