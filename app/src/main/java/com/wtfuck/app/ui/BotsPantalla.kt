@@ -86,7 +86,7 @@ fun BotsPantalla(onAtras: () -> Unit) {
             Text(
                 "Un bot es una cuenta aparte que vos controlás con un programa, en tu propio " +
                     "servidor (Lambda, EC2, una VM…). Lo que hablás con un bot va cifrado igual " +
-                    "que todo lo demás. Podés tener hasta $MAX_BOTS_POR_DUENO.",
+                    "que todo lo demás. Puedes tener hasta $MAX_BOTS_POR_DUENO.",
                 style = MaterialTheme.typography.bodyMedium, color = TextoSecundario,
             )
             Spacer(Modifier.height(16.dp))
@@ -287,7 +287,7 @@ private fun DialogoTokenDelegacion(t: DelegacionCreada, onCerrar: () -> Unit) {
         text = {
             Column {
                 Text(
-                    "Pegáselo al bot de recepción en el chat con:  /autorizar <código>. " +
+                    "Pégaselo al bot de recepción en el chat con:  /autorizar <código>. " +
                         "Se muestra UNA sola vez. Vale 24 horas; podés revocarlo desde Mis bots.",
                     style = MaterialTheme.typography.bodySmall, color = TextoSecundario,
                 )

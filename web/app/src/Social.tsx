@@ -283,7 +283,7 @@ function HojaVistas({ historiaId, onCerrar }: { historiaId: string; onCerrar: ()
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <h2>Quién lo vio</h2>
         {motivo === 'sin_lectura' && (
-          <p className="tenue">Tenés las confirmaciones de lectura apagadas, así que tampoco ves quién vio lo tuyo.</p>
+          <p className="tenue">Tienes las confirmaciones de lectura apagadas, así que tampoco ves quién vio lo tuyo.</p>
         )}
         {lista === null && <p className="tenue">Cargando…</p>}
         {lista?.length === 0 && motivo !== 'sin_lectura' && <p className="tenue">Todavía no lo vio nadie.</p>}
@@ -351,7 +351,7 @@ function EditorEstado({ onCerrar }: { onCerrar: () => void }) {
               <textarea
                 value={texto}
                 onChange={(e) => setTexto(e.target.value.slice(0, TOPE_TEXTO_HISTORIA))}
-                placeholder="Escribí tu estado…"
+                placeholder="Escribe tu estado…"
                 maxLength={TOPE_TEXTO_HISTORIA}
                 autoFocus
               />
