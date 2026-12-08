@@ -211,7 +211,11 @@ fun HojaAccionesMensaje(
 
                 // Un mensaje solo se puede editar durante su primer dia; pasado
                 // ese plazo el servidor lo rechaza, asi que ni se ofrece.
-                if (mensaje.esMio &&
+                // Tampoco en los que se dibujan como tarjeta (ubicacion,
+                // encuesta, llamada programada, pedido de ubicacion): la
+                // tarjeta sale de `especialJson` y la edicion solo toca el
+                // texto, asi que "editar" no cambiaria nada de lo que se ve.
+                if (mensaje.esMio && mensaje.especialJson.isEmpty() &&
                     System.currentTimeMillis() - mensaje.creadoEn < VENTANA_EDICION_MS
                 ) {
                     Opcion("Editar", Icons.Filled.Edit, onClick = onEditar)

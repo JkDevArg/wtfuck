@@ -1346,6 +1346,10 @@ class Repositorio(
                             // para dibujar la tarjeta. Ver `LlamadasProgramadas`.
                             if (cita?.llamadaProgramada != null) {
                                 jsonApp.encodeToString(Carga.serializer(), carga!!)
+                            } else if (cita?.pedidoUbicacion != null) {
+                                // Igual, para el pedido de ubicacion. Ver
+                                // `PedidosUbicacion.paraGuardar`.
+                                jsonApp.encodeToString(Carga.serializer(), PedidosUbicacion.paraGuardar(cita))
                             } else ""
                         } else {
                             jsonApp.encodeToString(Carga.serializer(), carga!!)
@@ -5485,6 +5489,48 @@ class Repositorio(
         )
         despachar()
         return id
+    }
+
+    /**
+     * Le pide la ubicacion a la otra persona de un chat directo: un texto con
+     * la tarjeta. Ver `PedidosUbicacion`.
+     */
+    suspend fun pedirUbicacion(convId: String): String {
+        val chat = dao.conversacion(convId)
+        require(PedidosUbicacion.sePuedePedir(chat?.tipo, chat?.soyMiembro == true)) {
+            "Solo se puede pedir la ubicación en un chat directo."
+        }
+        val id = UUID.randomUUID().toString()
+        dao.guardarMensaje(
+            MensajeEnt(
+                id = id,
+                conversacionId = convId,
+                autor = sesion.username.orEmpty(),
+                esMio = true,
+                texto = PedidosUbicacion.TEXTO,
+                creadoEn = horaParaMio(convId),
+                estado = EstadoEnvio.PENDIENTE.name,
+                especialJson = jsonApp.encodeToString(
+                    Carga.serializer(),
+                    Carga.Texto(cuerpo = PedidosUbicacion.TEXTO, pedidoUbicacion = PedidoUbicacion()),
+                ),
+            )
+        )
+        despachar()
+        return id
+    }
+
+    /**
+     * Marca como contestado un pedido de ubicacion que me hicieron. Solo en
+     * mi telefono: lo que la otra persona recibe es la ubicacion misma.
+     */
+    suspend fun marcarPedidoContestado(mensajeId: String) {
+        val fila = dao.mensaje(mensajeId) ?: return
+        if (fila.esMio) return
+        val carga = runCatching { jsonApp.decodeFromString(Carga.serializer(), fila.especialJson) }
+            .getOrNull() as? Carga.Texto ?: return
+        val marcada = PedidosUbicacion.contestado(carga, System.currentTimeMillis()) ?: return
+        dao.actualizarEspecial(mensajeId, fila.especial, jsonApp.encodeToString(Carga.serializer(), marcada))
     }
 
     /** Las etiquetas de un grupo: username -> etiqueta. Sin las quitadas. */

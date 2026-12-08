@@ -92,6 +92,15 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.13",
+            fecha = "08/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.NUEVO, "Pedir la ubicación: en un chat, Adjuntar → Ubicación → \"Pedir su ubicación\". A la otra persona le llega un mensaje con el botón \"Compartir mi ubicación\", que abre la misma hoja de siempre (una vez o en tiempo real)."),
+                Cambio(TipoCambio.SEGURIDAD, "Pedir no comparte nada solo: la ubicación sale únicamente si quien la recibe toca enviar. El pedido viaja cifrado como cualquier mensaje."),
+                Cambio(TipoCambio.MEJORA, "\"Editar\" ya no aparece en mensajes que son tarjetas (ubicación, encuesta, llamada programada): ahí editar no cambiaba nada de lo que se veía."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.12",
             fecha = "08/12/2026",
             cambios = listOf(

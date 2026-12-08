@@ -251,6 +251,14 @@ sealed interface Carga {
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         val llamadaProgramada: LlamadaProgramada? = null,
+        /**
+         * "¿Me compartes dónde estás?" con un botón para contestar. El cuerpo
+         * lo dice en palabras para quien no lo sabe dibujar. Ver
+         * [PedidoUbicacion].
+         */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val pedidoUbicacion: PedidoUbicacion? = null,
     ) : Carga
 
     /**
@@ -885,6 +893,38 @@ data class VistaPreviaEnlace(
     val descripcion: String = "",
     val sitio: String = "",
     val imagen: String = "",
+)
+
+/**
+ * Un pedido de ubicacion: alguien le pregunta a otra persona donde esta.
+ *
+ * ## Por que es un texto y no una carga propia
+ *
+ * Por lo mismo que [LlamadaProgramada]: un tipo de carga nuevo, en una version
+ * vieja de la app, no se puede leer y se pinta "(no se pudo descifrar)". Como
+ * campo de [Carga.Texto], la version vieja y la web muestran el cuerpo —que ya
+ * dice el pedido en palabras— y la nueva dibuja la tarjeta con el boton. El
+ * servidor ve un texto: pedir no da permiso para nada.
+ *
+ * ## Lo que NO hace
+ *
+ * No manda nada solo. Contestar es elegir compartir, con la misma hoja de
+ * siempre —una vez o en vivo, con o sin mapa—: un pedido no puede sacar una
+ * posicion sin que la persona toque enviar.
+ */
+@Serializable
+data class PedidoUbicacion(
+    /**
+     * Cuando LO CONTESTE yo, en epoch ms, o 0.
+     *
+     * ## No viaja
+     *
+     * Igual que `UbicacionEnVivo.recibidaEn`: lo escribe quien recibe, al
+     * contestar, en su copia guardada. Si llega con algo, se pisa con 0 al
+     * guardar: quien pide no puede marcar el pedido como contestado del otro
+     * lado.
+     */
+    val contestadoEn: Long = 0,
 )
 
 /**

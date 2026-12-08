@@ -167,6 +167,12 @@ fun HojaUbicacion(
      * parámetro para saber cuál de las dos cosas hizo.
      */
     onCompartirEnVivo: (Double, Double, Int, Long, ModoUbicacion) -> Unit,
+    /**
+     * Pedirle la ubicacion a la otra persona, en vez de mandar la mia. `null`
+     * = no se ofrece (grupos, canales, o la hoja se abrio para contestar un
+     * pedido). Ver `PedidosUbicacion`.
+     */
+    onPedir: (() -> Unit)? = null,
     onCerrar: () -> Unit,
 ) {
     /** La duración elegida, o `null` mientras no se elija: entonces es un envío normal. */
@@ -227,6 +233,23 @@ fun HojaUbicacion(
         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
             Text("Compartir ubicación", style = MaterialTheme.typography.titleMedium, color = TextoPrimario)
             Spacer(Modifier.height(12.dp))
+
+            // Arriba y antes del permiso: pedir no lee el GPS de nadie, asi
+            // que no tiene por que esperar a que se lo den.
+            if (onPedir != null) {
+                OutlinedButton(onClick = onPedir, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.WhereToVote, null, tint = Cian, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Pedir su ubicación", color = TextoPrimario)
+                }
+                Text(
+                    "Le llega un mensaje con un botón para compartirla. Nada se envía solo: decide quien la recibe.",
+                    color = TextoTerciario,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(Modifier.height(14.dp))
+            }
 
             if (!conPermiso) {
                 Text(

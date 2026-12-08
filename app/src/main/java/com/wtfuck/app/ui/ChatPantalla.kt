@@ -484,6 +484,11 @@ private fun ChatAbierto(
     // --- modulo D: adjuntos ---
     var hojaAdjuntar by remember { mutableStateOf(false) }
     var hojaUbicacion by remember { mutableStateOf(false) }
+    /**
+     * El pedido de ubicacion que se esta contestando, si la hoja se abrio desde
+     * su tarjeta. Al enviar se marca contestado; sin enviar, queda como estaba.
+     */
+    var contestandoPedido by remember { mutableStateOf<String?>(null) }
     var hojaContacto by remember { mutableStateOf(false) }
     var hojaEncuesta by remember { mutableStateOf(false) }
     var hojaEvento by remember { mutableStateOf(false) }
@@ -1739,6 +1744,10 @@ private fun ChatAbierto(
                         // Deslizar la burbuja hacia la derecha: el mismo
                         // destino que el "Responder" del menu, por otro camino.
                         onResponder = { respondiendoA = m },
+                        onContestarUbicacion = {
+                            contestandoPedido = m.id
+                            hojaUbicacion = true
+                        },
                         // Tocar un boton de menu de un bot: se envia su valor
                         // como un mensaje normal, igual que si lo escribieras.
                         onBoton = { valor ->
@@ -1818,17 +1827,22 @@ private fun ChatAbierto(
                 // en el compartido en vivo: se acaba de leer el costo.
                 if (modo.conMapa) app.ajustes.fijarMapaDeTerceros(true)
                 hojaUbicacion = false
+                val pedido = contestandoPedido
+                contestandoPedido = null
                 ambito.launch {
                     runCatching {
                         app.repo.enviarUbicacion(
                             conversacionId, lat, lon, precision, etiqueta,
                             conMapa = modo.conMapa,
                         )
+                        pedido?.let { app.repo.marcarPedidoContestado(it) }
                     }.onFailure { aviso = it.message }
                 }
             },
             onCompartirEnVivo = { lat, lon, precision, duracion, modo ->
                 hojaUbicacion = false
+                val pedido = contestandoPedido
+                contestandoPedido = null
                 // Elegir "con mapa" ES el permiso de este aparato para
                 // pedirle baldosas a un tercero: quien lo eligio acaba de
                 // leer el costo en la hoja, y volver a preguntarselo en su
@@ -1845,10 +1859,27 @@ private fun ChatAbierto(
                             conMapa = modo.conMapa,
                         )
                         ServicioUbicacionViva.arrancar(contexto, conversacionId, id, hasta)
+                        pedido?.let { app.repo.marcarPedidoContestado(it) }
                     }.onFailure { aviso = it.message }
                 }
             },
-            onCerrar = { hojaUbicacion = false },
+            // Pedir solo desde el adjuntar, no al contestar un pedido: ahi la
+            // pregunta ya esta hecha, y del otro lado.
+            onPedir = if (contestandoPedido == null &&
+                com.wtfuck.app.datos.PedidosUbicacion.sePuedePedir(chat?.tipo, chat?.soyMiembro == true)
+            ) {
+                {
+                    hojaUbicacion = false
+                    ambito.launch {
+                        runCatching { app.repo.pedirUbicacion(conversacionId) }
+                            .onFailure { aviso = it.message }
+                    }
+                }
+            } else null,
+            onCerrar = {
+                hojaUbicacion = false
+                contestandoPedido = null
+            },
         )
     }
 
@@ -2587,6 +2618,8 @@ private fun Burbuja(
     onResponder: () -> Unit,
     /** Tocar un botón de menú de un bot: envía su `valor` como mensaje normal. */
     onBoton: (String) -> Unit = {},
+    /** Contestar un pedido de ubicacion: abre la hoja de compartir. */
+    onContestarUbicacion: () -> Unit = {},
 ) {
     val estado = runCatching { EstadoEnvio.valueOf(m.estado) }.getOrDefault(EstadoEnvio.PENDIENTE)
     val fallido = estado == EstadoEnvio.FALLIDO
@@ -2619,7 +2652,11 @@ private fun Burbuja(
     val programada = remember(m.especial, m.especialJson) {
         com.wtfuck.app.datos.LlamadasProgramadas.deFila(m.especial, m.especialJson)
     }
-    val esEspecial = (m.especial.isNotBlank() || programada != null) && !m.retirado
+    /** Si es un pedido de ubicacion. Ver `PedidosUbicacion`. */
+    val pedidoUbicacion = remember(m.especial, m.especialJson) {
+        com.wtfuck.app.datos.PedidosUbicacion.deFila(m.especial, m.especialJson)
+    }
+    val esEspecial = (m.especial.isNotBlank() || programada != null || pedidoUbicacion != null) && !m.retirado
 
     /**
      * Si dentro de la burbuja hay algo que tocar.
@@ -2629,7 +2666,7 @@ private fun Burbuja(
      * encuesta tiene entre dos y doce controles y fusionarla los borra.
      */
     val seOpera = m.especial == ClaseContenido.ENCUESTA ||
-        m.especial == ClaseContenido.EVENTO || programada != null
+        m.especial == ClaseContenido.EVENTO || programada != null || pedidoUbicacion != null
 
     val fondo: Color = when {
         // Un sticker va suelto, sin burbuja: encerrarlo en un rectangulo de
@@ -2816,6 +2853,8 @@ private fun Burbuja(
                 }
             } else if (programada != null) {
                 TarjetaLlamadaProgramada(m, programada, onDevolverLlamada)
+            } else if (pedidoUbicacion != null) {
+                TarjetaPedidoUbicacion(m.esMio, pedidoUbicacion, nombreDe(m.autor), onContestarUbicacion)
             } else if (esEspecial) {
                 ContenidoEspecialBurbuja(m, onAbrirContacto, onDevolverLlamada)
             } else {
