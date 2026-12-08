@@ -22,6 +22,18 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com[.]google.*")
             }
         }
+        // libsignal dejo de publicarse en Maven Central en 0.86.5; las
+        // versiones siguientes salen solo del repo de Signal. exclusiveContent:
+        // org.signal se busca SOLO aqui, y de aqui no se toma nada mas.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "SignalBuildArtifacts"
+                    url = uri("https://build-artifacts.signal.org/libraries/maven/")
+                }
+            }
+            filter { includeGroup("org.signal") }
+        }
         mavenCentral()
     }
 }

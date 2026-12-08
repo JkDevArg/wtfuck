@@ -90,7 +90,15 @@ camerax = "1.6.2"               # estable; 1.7 esta en alpha. Solo para escanear
 firebaseMessaging = "25.1.3"
 
 # --- cripto cliente ---
-libsignal = "0.86.5"
+# La MISMA que el tag de web/cripto/Cargo.toml: dos versiones distintas pueden
+# no entenderse (formato de sesion, ratchet poscuantico).
+# 0.90.0 (2026-12-07): la minima que cierra las alertas de Dependabot de
+# hpke-rs, libcrux-sha3 y libcrux-intrinsics (la rama 0.86.x llega a 0.86.16 y
+# no las cierra). Sin cambios de API en lo que usamos; SPQR igual que 0.86.5.
+# Probada contra 0.86.5 en los dos sentidos con web/interop-jvm. Desde 0.86.6
+# ya no se publica en Maven Central: viene del repo de Signal (settings.gradle.kts).
+# Verificado contra build-artifacts.signal.org el 2026-12-07: ultima 0.109.1.
+libsignal = "0.90.0"
 
 # --- test ---
 junit4 = "4.13.2"
