@@ -59,6 +59,7 @@ fun ContactosPantalla(
 ) {
     val app = LocalContext.current.applicationContext as WtfuckApp
     val ambito = rememberCoroutineScope()
+    val abridor = rememberAbridorDeDirectas()
 
     var contactos by remember { mutableStateOf<List<Contacto>>(emptyList()) }
     var busqueda by rememberSaveable { mutableStateOf("") }
@@ -166,11 +167,7 @@ fun ContactosPantalla(
                     FilaContacto(
                         k,
                         onAbrir = {
-                            ambito.launch {
-                                runCatching { app.repo.nuevaDirecta(k.username) }
-                                    .onSuccess { onAbrirChat(it) }
-                                    .onFailure { aviso = it.message }
-                            }
+                            abridor.abrir(k.username, alFallar = { aviso = it }) { onAbrirChat(it) }
                         },
                         onMantener = { editando = k },
                     )
@@ -196,11 +193,7 @@ fun ContactosPantalla(
             },
             onEscribir = { usuario ->
                 buscandoUsuario = false
-                ambito.launch {
-                    runCatching { app.repo.nuevaDirecta(usuario) }
-                        .onSuccess { onAbrirChat(it) }
-                        .onFailure { aviso = it.message }
-                }
+                abridor.abrir(usuario, alFallar = { aviso = it }) { onAbrirChat(it) }
             },
         )
     }

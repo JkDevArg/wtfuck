@@ -266,6 +266,9 @@ const EXENTAS_LECTURA = [
   ['/v1/perfil', 'mi propio perfil'],
   ['/v1/perfil/privacidad', 'mis propios ajustes'],
   ['/v1/perfil/enlace', 'mi propio enlace de contacto; lo mira enlace.mjs'],
+  // Solo dice SI esta activa, nunca la clave ni su hash: lo comprueba
+  // clave-usuario.mjs con "el GET no devuelve la clave ni el hash".
+  ['/v1/perfil/clave-usuario', 'mi propia clave de usuario; lo mira clave-usuario.mjs'],
   ['/v1/perfil/privacidad/excepciones', 'mis propias excepciones'],
   ['/v1/conversaciones', 'mis propias conversaciones'],
   ['/v1/adjuntos/uso', 'mi propio consumo'],

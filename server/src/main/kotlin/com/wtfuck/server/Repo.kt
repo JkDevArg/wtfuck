@@ -4,7 +4,12 @@ import com.wtfuck.protocol.*
 import java.sql.Connection
 import java.util.UUID
 
-class ErrorNegocio(val codigo: Int, val motivo: String) : Exception(motivo)
+/**
+ * Un rechazo con su HTTP y su motivo. `tipo` va a `ErrorResp.codigo` cuando el
+ * cliente tiene que distinguir este rechazo de otro con el mismo HTTP (ver
+ * `ClaveUsuario.ERROR_REQUERIDA`); en el resto queda null.
+ */
+class ErrorNegocio(val codigo: Int, val motivo: String, val tipo: String? = null) : Exception(motivo)
 
 /**
  * Quien pregunta.
@@ -1168,6 +1173,8 @@ object Repo {
         duracionMs: Long = 0,
         /** El codigo del enlace de contacto de esa persona, si se llego por el. */
         enlace: String? = null,
+        /** Su clave de usuario, si la pidio. Ver `ClavesDeUsuario`. */
+        clave: String? = null,
     ): ConversacionResumen = Db.tx { c ->
         if (!DuracionChat.valida(duracionMs)) {
             throw ErrorNegocio(400, "Esa duracion no esta permitida.")
@@ -1204,6 +1211,13 @@ object Repo {
             // que el mensaje de error salga de un solo sitio.
             exigirPermiso(c, yo.usuarioId, otro, "escribe")
         }
+
+        // La clave de usuario va AQUI, cuando todo lo anterior ya dejaria
+        // pasar: asi "hace falta la clave" solo aparece donde hoy se abriria
+        // el chat, y no cuenta nada de la privacidad de nadie. El enlace la
+        // salta por lo mismo que salta las solicitudes. Ver `ClavesDeUsuario`.
+        if (!porEnlace) ClavesDeUsuario.exigirParaAbrir(c, yo.usuarioId, otroId, clave)
+
         val esSolicitud = !puedeEscribirDirecto
 
         val a = yo.usuarioId.toString()

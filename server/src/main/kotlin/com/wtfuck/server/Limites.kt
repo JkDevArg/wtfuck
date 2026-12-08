@@ -130,6 +130,41 @@ object Limitador {
      * verdad es [Cupos.OPINIONES_POR_DIA], en la base.
      */
     val ENVIAR_OPINION get() = efectiva("enviar_opinion", Regla(3, Duration.ofMinutes(5)))
+
+    /**
+     * Clave de usuario: intentos FALLIDOS de quien prueba, y del destino que
+     * recibe las pruebas. Mismo esquema que el ingreso ([FALLOS_POR_USUARIO] y
+     * [FALLOS_POR_IP]): se cuentan los fallos y no los intentos, porque quien
+     * sabe la clave acierta a la primera y no necesita reintentar.
+     *
+     * ## Por que hacen falta las dos
+     *
+     *  - Por quien intenta (5 cada 15 minutos): una persona se equivoca al
+     *    copiar una o dos veces, no cinco. Corta al que prueba desde UNA cuenta.
+     *  - Por destino (20 cada 15 minutos): una clave de 4 caracteres son
+     *    33^4 = 1,2 millones de combinaciones, y con cuentas de sobra el limite
+     *    por quien intenta se reparte entre todas. El que pone el techo de
+     *    verdad es este, porque no depende de cuantas cuentas tenga el otro.
+     *
+     * El precio del de destino, dicho: quien rocia fallos contra alguien puede
+     * dejarlo un rato sin contactos NUEVOS por usuario. Los chats que ya
+     * existen no se enteran -no piden clave-, el enlace de contacto sigue
+     * funcionando, y el techo es la ventana. Es el mismo trato que hace
+     * WhatsApp: un rato sin desconocidos es mejor que una clave adivinable.
+     *
+     * Los cupos diarios ([Cupos.CLAVE_FALLOS_DIA] y
+     * [Cupos.CLAVE_FALLOS_DESTINO_DIA]) cortan el goteo que respeta la rafaga.
+     */
+    val CLAVE_FALLOS_QUIEN get() = efectiva("clave_usuario_fallos", Regla(5, Duration.ofMinutes(15)))
+    val CLAVE_FALLOS_DESTINO get() = efectiva("clave_usuario_fallos_destino", Regla(20, Duration.ofMinutes(15)))
+
+    /**
+     * Activar o cambiar la PROPIA clave de usuario. Cada cambio calcula un
+     * Argon2 de 64 MiB: sin tope, la ruta es una forma barata de hacer
+     * trabajar al servidor. Diez por hora sobran para quien la cambia porque
+     * la repartio de mas.
+     */
+    val CAMBIAR_CLAVE_USUARIO get() = efectiva("cambiar_clave_usuario", Regla(10, Duration.ofHours(1)))
     val SUBIR_ARCHIVO get() = efectiva("subir_archivo", Regla(40, Duration.ofMinutes(5)))
 
     /**
@@ -450,6 +485,29 @@ object Limitador {
             "enviar_opinion", "Enviar opiniones (rafaga)",
             "El techo real es el cupo diario por persona",
         ) { ENVIAR_OPINION },
+        // Clave de usuario. Los cuatro de fallos se ajustan aqui porque son
+        // los que deciden cuanto tarda en caer una clave corta: con un ataque
+        // en curso se bajan sin desplegar.
+        Ajustable(
+            "clave_usuario_fallos", "Clave de usuario: fallos de quien intenta",
+            "Rafaga por cuenta; quien sabe la clave acierta a la primera",
+        ) { CLAVE_FALLOS_QUIEN },
+        Ajustable(
+            "clave_usuario_fallos_destino", "Clave de usuario: fallos contra un destino",
+            "Rafaga por destino: el techo real contra quien tiene muchas cuentas",
+        ) { CLAVE_FALLOS_DESTINO },
+        Ajustable(
+            "clave_usuario_fallos_dia", "Clave de usuario: fallos de quien intenta (cupo diario)",
+            "Vive en la base; corta el goteo que respeta la rafaga",
+        ) { Cupos.CLAVE_FALLOS_DIA },
+        Ajustable(
+            "clave_usuario_fallos_destino_dia", "Clave de usuario: fallos contra un destino (cupo diario)",
+            "Vive en la base; con 100 al dia, 4 caracteres aguantan decadas",
+        ) { Cupos.CLAVE_FALLOS_DESTINO_DIA },
+        Ajustable(
+            "cambiar_clave_usuario", "Activar o cambiar la propia clave de usuario",
+            "Cada cambio calcula un Argon2 de 64 MiB",
+        ) { CAMBIAR_CLAVE_USUARIO },
         // Los dos del registro son ajustables por el NAT: el dia que una
         // institucion anuncia la app, toda su gente se registra desde la misma
         // salida a internet, y subir el tope ese dia no puede esperar a un
@@ -673,6 +731,42 @@ object Cupos {
     // correos temporales), pero no tanto que rompa una IP compartida (una
     // oficina, un campus). Ajustable desde el panel de Limites sin recompilar.
     val REGISTROS_POR_RED_DIA get() = Limitador.efectiva("registro_red_dia", Regla(10, Duration.ofDays(1)))
+
+    /**
+     * Clave de usuario: fallos por dia de quien intenta y contra un destino.
+     * La rafaga la cortan [Limitador.CLAVE_FALLOS_QUIEN] y
+     * [Limitador.CLAVE_FALLOS_DESTINO]; esto es el techo que no perdona un
+     * despliegue.
+     *
+     * La cuenta del de destino: 33^4 = 1,2 millones de claves de 4 caracteres,
+     * a 100 fallos por dia, son unos 16 anos para recorrer la mitad. Con 6
+     * caracteres, siglos. Y no depende de cuantas cuentas tenga el atacante.
+     *
+     * Se cuentan en `contador_uso`, colgados del usuario que intenta o del que
+     * recibe: los dos existen, no hace falta tabla nueva.
+     */
+    val CLAVE_FALLOS_DIA get() = Limitador.efectiva("clave_usuario_fallos_dia", Regla(20, Duration.ofDays(1)))
+    val CLAVE_FALLOS_DESTINO_DIA get() =
+        Limitador.efectiva("clave_usuario_fallos_destino_dia", Regla(100, Duration.ofDays(1)))
+
+    /**
+     * Cuanto lleva la ventana actual, SIN sumar.
+     *
+     * Para los cupos que cuentan fallos: antes de intentar hay que saber si
+     * esta agotado, pero solo un fallo suma. Es la version diaria de
+     * [Limitador.exigirSinContar].
+     */
+    fun leer(c: Connection, usuarioId: UUID, accion: String, ventana: Duration): Int {
+        val inicio = redondear(Instant.now(), ventana)
+        return c.prepareStatement(
+            "SELECT n FROM contador_uso WHERE usuario_id = ? AND accion = ? AND ventana = ?"
+        ).use { st ->
+            st.setObject(1, usuarioId)
+            st.setString(2, accion)
+            st.setObject(3, java.sql.Timestamp.from(inicio))
+            st.executeQuery().use { rs -> rs.primero { it.getInt(1) } ?: 0 }
+        }
+    }
 
     /**
      * Suma uno y devuelve el total de la ventana. Una sola ida a la base:

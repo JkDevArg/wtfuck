@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.DeleteForever
 import com.wtfuck.protocol.DIAS_GRACIA_ELIMINACION
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -71,11 +72,30 @@ fun PrivacidadPantalla(
     var error by remember { mutableStateOf<String?>(null) }
     var borrando by remember { mutableStateOf(false) }
     var cargando by remember { mutableStateOf(true) }
+    // Clave de usuario. null = todavia no se sabe, y entonces la fila no dice
+    // "desactivada": afirmar lo que no se leyo es el error que ya se corrigio
+    // arriba con los ajustes.
+    var claveActiva by remember { mutableStateOf<Boolean?>(null) }
+    var editandoClave by remember { mutableStateOf(false) }
+    var errorClave by remember { mutableStateOf<String?>(null) }
+    var guardandoClave by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         app.repo.cargarMiPerfil()
         app.repo.cargarPrivacidad()
         cargando = false
+        claveActiva = runCatching { app.repo.claveUsuarioActiva() }.getOrNull()
+    }
+
+    fun cambiarClave(accion: suspend () -> Boolean) {
+        guardandoClave = true
+        errorClave = null
+        ambito.launch {
+            runCatching { accion() }
+                .onSuccess { claveActiva = it; editandoClave = false }
+                .onFailure { errorClave = it.message }
+            guardandoClave = false
+        }
     }
 
     fun guardar(nueva: Privacidad) {
@@ -216,6 +236,44 @@ fun PrivacidadPantalla(
                 titulo = "Quien me encuentra por mi usuario",
                 valor = actual.busqueda,
             ) { abierto = "busqueda" }
+
+            // Pegada a "quien me encuentra por mi usuario" porque es su
+            // complemento: aquel decide si te encuentran, esta si al
+            // encontrarte te pueden escribir sin mas.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = claveActiva != null) { errorClave = null; editandoClave = true }
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Key,
+                    null,
+                    tint = if (claveActiva == true) Cian else Slate,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Clave de usuario", color = TextoPrimario)
+                    Text(
+                        when (claveActiva) {
+                            true -> "Activada. Quien no tiene un chat contigo la necesita para escribirte."
+                            false -> "Desactivada. Actívala para que un desconocido que sabe tu usuario " +
+                                "necesite también tu clave para escribirte."
+                            null -> "No se pudo saber si está activada."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextoTerciario,
+                    )
+                }
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    null,
+                    tint = TextoTerciario,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
 
             // Este es booleano y no de tres niveles, asi que va con
             // interruptor: meterlo en el mismo dialogo de "todos / conocidos /
@@ -911,6 +969,18 @@ fun PrivacidadPantalla(
             confirmButton = {
                 TextButton(onClick = { abierto = null }) { Text("Cerrar", color = TextoSecundario) }
             },
+        )
+    }
+
+    if (editandoClave) {
+        val activa = claveActiva == true
+        DialogoClaveUsuario(
+            activa = activa,
+            error = errorClave,
+            ocupado = guardandoClave,
+            onGuardar = { clave -> cambiarClave { app.repo.fijarClaveUsuario(clave) } },
+            onQuitar = { cambiarClave { app.repo.quitarClaveUsuario() } },
+            onCerrar = { editandoClave = false },
         )
     }
 

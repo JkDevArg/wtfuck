@@ -230,6 +230,8 @@ private fun ChatAbierto(
 ) {
     val app = LocalContext.current.applicationContext as WtfuckApp
     val ambito = rememberCoroutineScope()
+    // Tocar un contacto compartido abre su chat, y puede pedir su clave.
+    val abridor = rememberAbridorDeDirectas()
 
     val mensajes by app.repo.mensajes(conversacionId).collectAsStateWithLifecycle(emptyList())
 
@@ -1732,14 +1734,11 @@ private fun ChatAbierto(
                             chat?.let { llamar(conversacionId, it.titulo, conVideo) }
                         },
                         onAbrirContacto = { quien ->
-                            ambito.launch {
-                                runCatching { app.repo.nuevaDirecta(quien) }
-                                    .onSuccess { onAbrirChatCon(it) }
-                                    // Puede fallar legitimamente: esa persona
-                                    // quizas no acepta mensajes de desconocidos.
-                                    // El motivo lo da el servidor.
-                                    .onFailure { aviso = it.message }
-                            }
+                            // Puede fallar legitimamente: esa persona quizas
+                            // no acepta mensajes de desconocidos. El motivo lo
+                            // da el servidor. Si pide su clave de usuario, el
+                            // abridor la pregunta y reintenta.
+                            abridor.abrir(quien, alFallar = { aviso = it }) { onAbrirChatCon(it) }
                         },
                         // Deslizar la burbuja hacia la derecha: el mismo
                         // destino que el "Responder" del menu, por otro camino.
@@ -2294,7 +2293,19 @@ private fun ChatAbierto(
                 ambito.launch {
                     runCatching { app.repo.responderEnPrivado(m) }
                         .onSuccess { onAbrirChatCon(it) }
-                        .onFailure { aviso = it.message ?: "No se pudo abrir el chat con @${m.autor}." }
+                        .onFailure { e ->
+                            // Compartir un grupo no es tener un chat: si esa
+                            // persona usa clave de usuario, se pide aqui y la
+                            // cita espera igual al chat que se abra.
+                            if (FalloAlAbrir.de(e) == FalloAlAbrir.PEDIR_CLAVE) {
+                                abridor.pedirClave(m.autor, alFallar = { aviso = it }) { id ->
+                                    app.repo.dejarRespuestaPendiente(id, m)
+                                    onAbrirChatCon(id)
+                                }
+                            } else {
+                                aviso = e.message ?: "No se pudo abrir el chat con @${m.autor}."
+                            }
+                        }
                 }
             }) else null,
             onDestacar = {
