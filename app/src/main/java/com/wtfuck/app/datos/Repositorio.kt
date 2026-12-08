@@ -416,8 +416,53 @@ class Repositorio(
         dao.guardarTranscripcion(id, Transcriptor.transcribir(contexto, archivo))
     }
 
-    /** Traduce al idioma del telefono, en el telefono. Ver `Traductor`. */
-    suspend fun traducir(texto: String): String = Traductor.traducir(contexto, texto)
+    /**
+     * Traduce al idioma del telefono, en el telefono. Ver `Traductor`.
+     *
+     * Con `recordarIdiomaEn`, el idioma que detecto el telefono queda anotado
+     * para ese chat: es lo que "Traducir antes de enviar" sugiere al
+     * contestarle. Solo se pasa en directas -ver `TraducirAntesDeEnviar.claveVisto`-.
+     */
+    suspend fun traducir(texto: String, recordarIdiomaEn: String? = null): String {
+        val r = Traductor.traducirDetectando(contexto, texto)
+        if (recordarIdiomaEn != null) {
+            runCatching {
+                dao.guardarAjusteLocal(AjusteLocalEnt(TraducirAntesDeEnviar.claveVisto(recordarIdiomaEn), r.origen))
+            }
+        }
+        return r.texto
+    }
+
+    // --- Traducir antes de enviar. Ver `TraducirAntesDeEnviar` -------------
+
+    /** El idioma de lo que escribi, adivinado en el telefono; si no sabe, el del telefono. */
+    suspend fun idiomaDeLoEscrito(texto: String): String =
+        TraducirAntesDeEnviar.origenDeLoEscrito(
+            Traductor.idiomaDe(contexto, texto),
+            java.util.Locale.getDefault().toLanguageTag(),
+        )
+
+    /** A que idiomas sabe traducir este telefono desde `origen`, sin red. */
+    suspend fun idiomasParaTraducir(origen: String): List<IdiomaDestino> = Traductor.destinos(contexto, origen)
+
+    /** Lo escrito, de `origen` a `destino`, sin tocar enlaces, menciones ni codigo. */
+    suspend fun traducirParaEnviar(texto: String, origen: String, destino: String): String =
+        TraducirAntesDeEnviar.traducirCuidando(texto) { Traductor.traducirA(contexto, it, origen, destino) }
+
+    /** El idioma recordado para lo que escribo en este chat; null = ninguno. */
+    suspend fun idiomaAlEnviar(convId: String): String? = TraducirAntesDeEnviar.leerIdioma(
+        runCatching { dao.ajusteLocal(TraducirAntesDeEnviar.claveIdioma(convId)).first() }.getOrNull(),
+    )
+
+    /** El idioma en que me escribe la otra persona, si el telefono lo detecto. */
+    suspend fun idiomaVistoEn(convId: String): String? = TraducirAntesDeEnviar.leerIdioma(
+        runCatching { dao.ajusteLocal(TraducirAntesDeEnviar.claveVisto(convId)).first() }.getOrNull(),
+    )
+
+    /** Recuerda (o, con "", olvida) a que idioma traduzco en este chat. */
+    suspend fun recordarIdiomaAlEnviar(convId: String, idioma: String) {
+        runCatching { dao.guardarAjusteLocal(AjusteLocalEnt(TraducirAntesDeEnviar.claveIdioma(convId), idioma)) }
+    }
 
     /**
      * Manda lo que llego con "Compartir" desde otra app: el texto como un
