@@ -1,7 +1,7 @@
 package com.wtfuck.app.datos
 
 /**
- * Reacciones y mano levantada dentro de una llamada.
+ * Reacciones, mano levantada y camara apagada dentro de una llamada.
  *
  * ## Por donde viajan, y por que no por el buzon
  *
@@ -20,7 +20,7 @@ package com.wtfuck.app.datos
  * ## Lo que llega lo escribio otro
  *
  * Por eso [leer] solo acepta lo que esta app sabe dibujar: los emojis de
- * [REACCIONES] y la mano. Un texto cualquiera no entra, y [Ritmo] evita que
+ * [REACCIONES], la mano y la camara. Un texto cualquiera no entra, y [Ritmo] evita que
  * alguien llene la pantalla de los demas.
  */
 object GestosLlamada {
@@ -41,11 +41,25 @@ object GestosLlamada {
     sealed interface Gesto {
         data class Reaccion(val emoji: String) : Gesto
         data class Mano(val arriba: Boolean) : Gesto
+
+        /**
+         * Si la camara de quien lo manda esta encendida.
+         *
+         * Hace falta decirlo porque apagar la camara NO corta la pista: la
+         * deja sin imagenes, y del otro lado eso se ve como un video negro
+         * sin explicacion. Avisado, el otro lado pone la foto. Es estado,
+         * como la mano: se reenvia a quien conecta despues.
+         *
+         * Una app que no lo manda —una vieja, o la web— queda como antes:
+         * se dibuja su video, negro si lo apago.
+         */
+        data class Camara(val encendida: Boolean) : Gesto
     }
 
     fun codificar(g: Gesto): String = when (g) {
         is Gesto.Reaccion -> "r:${g.emoji}"
         is Gesto.Mano -> if (g.arriba) "m:1" else "m:0"
+        is Gesto.Camara -> if (g.encendida) "v:1" else "v:0"
     }
 
     /** `null` si no es algo que sepamos dibujar. */
@@ -54,6 +68,8 @@ object GestosLlamada {
         return when {
             s == "m:1" -> Gesto.Mano(true)
             s == "m:0" -> Gesto.Mano(false)
+            s == "v:1" -> Gesto.Camara(true)
+            s == "v:0" -> Gesto.Camara(false)
             s.startsWith("r:") -> s.substring(2).takeIf { it in REACCIONES }?.let { Gesto.Reaccion(it) }
             else -> null
         }

@@ -25,7 +25,8 @@ class LlamadasExtrasTest {
 
     @Test
     fun `cada gesto va y vuelve igual`() {
-        val todos = GestosLlamada.REACCIONES.map { Gesto.Reaccion(it) } + Gesto.Mano(true) + Gesto.Mano(false)
+        val todos = GestosLlamada.REACCIONES.map { Gesto.Reaccion(it) } +
+            Gesto.Mano(true) + Gesto.Mano(false) + Gesto.Camara(true) + Gesto.Camara(false)
         for (g in todos) assertEquals(g, GestosLlamada.leer(GestosLlamada.codificar(g)))
     }
 
@@ -37,6 +38,15 @@ class LlamadasExtrasTest {
         assertNull(GestosLlamada.leer("m:2"))
         assertNull(GestosLlamada.leer(""))
         assertNull(GestosLlamada.leer("x:1"))
+    }
+
+    @Test
+    fun `la camara se dice con v y nada mas`() {
+        assertEquals("v:0", GestosLlamada.codificar(Gesto.Camara(false)))
+        assertEquals("v:1", GestosLlamada.codificar(Gesto.Camara(true)))
+        assertNull(GestosLlamada.leer("v:2"))
+        assertNull(GestosLlamada.leer("v:"))
+        assertNull(GestosLlamada.leer("v:00"))
     }
 
     @Test

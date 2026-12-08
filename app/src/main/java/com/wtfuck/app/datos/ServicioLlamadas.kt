@@ -94,6 +94,11 @@ data class EstadoLlamada(
     val manos: Map<String, Long> = emptyMap(),
     /** Si la tengo levantada yo. */
     val miMano: Boolean = false,
+    /**
+     * Los dispositivos que avisaron que apagaron la camara: en vez de su video
+     * —negro— se dibuja su foto. Ver `GestosLlamada.Gesto.Camara`.
+     */
+    val camarasApagadas: Set<String> = emptySet(),
 ) {
     enum class Fase { SONANDO, CONECTANDO, EN_CURSO, TERMINADA }
 }
@@ -663,6 +668,16 @@ class ServicioLlamadas(
                 }
                 if (manos != e.manos) _estado.value = e.copy(manos = manos)
             }
+            is GestosLlamada.Gesto.Camara -> {
+                // Por dispositivo y no por persona: es su video el que se
+                // tapa, y los videos se guardan por dispositivo.
+                val apagadas = if (g.encendida) {
+                    e.camarasApagadas - dispositivoId
+                } else {
+                    e.camarasApagadas + dispositivoId
+                }
+                if (apagadas != e.camarasApagadas) _estado.value = e.copy(camarasApagadas = apagadas)
+            }
             null -> Log.w(TAG, "Gesto desconocido de $dispositivoId: se ignora")
         }
     }
@@ -678,6 +693,11 @@ class ServicioLlamadas(
         val e = _estado.value ?: return
         val nuevo = !e.camaraActiva
         motores.values.forEach { it.verVideo(nuevo) }
+        // Y se dice, para que del otro lado salga la foto y no un negro.
+        if (e.conVideo) {
+            val texto = GestosLlamada.codificar(GestosLlamada.Gesto.Camara(nuevo))
+            motores.values.forEach { it.enviarGesto(texto) }
+        }
         _estado.value = e.copy(camaraActiva = nuevo)
     }
 
@@ -885,6 +905,11 @@ class ServicioLlamadas(
                                 },
                                 // Quien se fue no puede seguir pidiendo turno.
                                 manos = if (terminado && quien != null) e.manos - quien else e.manos,
+                                camarasApagadas = if (terminado) {
+                                    e.camarasApagadas - dispositivoId
+                                } else {
+                                    e.camarasApagadas
+                                },
                                 // Se marca CAIDO, no se saca de la lista: para
                                 // el servidor esa persona sigue en la llamada
                                 // —no colgo— y decir "no entro" seria mentir.
@@ -922,9 +947,15 @@ class ServicioLlamadas(
 
                 override fun onCanalGestos() {
                     // Lo que ya es estado, para quien acaba de conectar.
-                    if (_estado.value?.miMano == true) {
+                    val ahora = _estado.value
+                    if (ahora?.miMano == true) {
                         motores[dispositivoId]?.enviarGesto(
                             GestosLlamada.codificar(GestosLlamada.Gesto.Mano(true))
+                        )
+                    }
+                    if (ahora != null && ahora.conVideo && !ahora.camaraActiva) {
+                        motores[dispositivoId]?.enviarGesto(
+                            GestosLlamada.codificar(GestosLlamada.Gesto.Camara(false))
                         )
                     }
                 }

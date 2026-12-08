@@ -92,6 +92,14 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.12",
+            fecha = "08/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.MEJORA, "En una videollamada, si la otra persona apaga la cámara ves su foto y \"Apagó la cámara\", en vez de una pantalla negra. En grupo, su recuadro muestra su inicial."),
+                Cambio(TipoCambio.ARREGLO, "Tu propio video, la ventanita de arriba a la derecha, no se veía en las videollamadas: quedaba tapado por el de la otra persona."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.11",
             fecha = "08/12/2026",
             cambios = listOf(

@@ -96,9 +96,16 @@ fun CapaLlamada() {
     val servicio = app.repo.llamadas
     val estado by servicio.estado.collectAsState()
     val videosRemotos by servicio.videosRemotos.collectAsState()
+    // Los que avisaron que apagaron la camara. Su pista sigue ahi, pero sin
+    // imagenes: dibujarla es dibujar un negro. Ver `GestosLlamada`.
+    val camarasApagadas = estado?.camarasApagadas ?: emptySet()
     // Para la ventana flotante y el fondo de una llamada de dos: la unica que
-    // hay. Con mas de una se dibuja la rejilla.
-    val videoRemoto = videosRemotos.values.firstOrNull()
+    // hay y que tiene imagen. Con mas de una se dibuja la rejilla. Si el otro
+    // apago la camara queda en `null`, y la pantalla es la de una llamada de
+    // voz: su foto grande, su nombre y el reloj.
+    val videoRemoto = videosRemotos.entries
+        .firstOrNull { it.key !in camarasApagadas }
+        ?.value
 
     /**
      * La foto de quien esta al otro lado, si es una llamada de dos.
@@ -267,6 +274,7 @@ fun CapaLlamada() {
                 RejillaVideos(
                     videos = videosRemotos,
                     nombres = e.participantes,
+                    apagadas = camarasApagadas,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (e.conVideo && videoRemoto != null) {
@@ -302,7 +310,7 @@ fun CapaLlamada() {
                 // Es el mismo defecto que el texto de las burbujas: el color
                 // se decidía por el tipo de llamada en vez de por lo que de
                 // verdad hay debajo.
-                val conFondo = (e.conVideo && videosRemotos.isNotEmpty()) ||
+                val conFondo = (e.conVideo && (videoRemoto != null || videosRemotos.size > 1)) ||
                     e.presentando != null
                 // Con video, el encabezado se va a la IZQUIERDA.
                 //
@@ -394,6 +402,16 @@ fun CapaLlamada() {
                     )
                     Spacer(Modifier.height(if (conFondo) 2.dp else 6.dp))
                     TextoDeFase(e)
+
+                    // Que no parezca que se corto el video: lo apago el.
+                    if (!conFondo && e.conVideo && videosRemotos.isNotEmpty() && videoRemoto == null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Apagó la cámara",
+                            color = TextoSecundario,
+                            fontSize = 13.sp,
+                        )
+                    }
 
                     // Quien presenta, dicho.
                     //
@@ -1106,6 +1124,8 @@ internal fun pieDeParticipantes(estadoDe: Map<String, String>): String {
 private fun RejillaVideos(
     videos: Map<String, VideoTrack>,
     nombres: Map<String, String>,
+    /** Los que apagaron la camara: su recuadro lleva su inicial y no un negro. */
+    apagadas: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     val filas = videos.entries.toList().chunked(2)
@@ -1120,11 +1140,23 @@ private fun RejillaVideos(
                             .padding(1.dp)
                             .background(BgElev),
                     ) {
-                        VistaVideo(
-                            track = pista,
-                            espejo = false,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        if (dispositivo in apagadas) {
+                            // Sin foto: la de cada miembro no viaja con la
+                            // llamada. Su inicial dice al menos quien es.
+                            AvatarDeChat(
+                                nombre = nombres[dispositivo] ?: "",
+                                url = null,
+                                clase = ClaseDeChat.DIRECTA,
+                                tamano = 72.dp,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        } else {
+                            VistaVideo(
+                                track = pista,
+                                espejo = false,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         // El nombre sobre su propia base: encima de un video
                         // claro, el texto solo desaparece.
                         Text(
