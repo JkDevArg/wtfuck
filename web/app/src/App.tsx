@@ -2,8 +2,14 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import {
   abrirConversacion, activarAvisosCerrado, decidirSolicitud, soyElUnicoAparato, avisosConQuien, desactivarAvisosCerrado, cerrarAviso, cuandoSeToqueUnAviso, descargar, editar, enviarArchivo, enviarNotaDeVoz, enviarTexto,
   cambiarTemporales, huellasDe, identidadRevisada, motor, pedirPermisoDeAvisos, reaccionar, reenviar, retirar, salir, titulo, vincular,
+  empezarChat, pedirUbicacion, puedeCrearEncuesta, puedeCrearEvento, sePuedePedirUbicacion,
   type Conexion, type Conversacion, type Mensaje,
 } from './datos/motor';
+import {
+  ContadorHilo, DialogoEncuesta, DialogoEvento, DialogoHilo, DialogoUbicacion, TarjetaContacto, TarjetaEncuesta, TarjetaEvento,
+  TarjetaLlamada, TarjetaPedido, TarjetaUbicacion, TarjetaViva,
+} from './Especiales';
+import { Hilos } from './datos/hilos';
 import { tamanoLegible } from './datos/archivos';
 import { DuracionMensaje } from './datos/protocolo';
 import { Canal, DescubrirCanales } from './Canal';
@@ -283,7 +289,7 @@ function Principal() {
         </ul>
       </aside>
       <section className="chat">
-        {conv?.tipo === 'canal' ? <Canal key={conv.id} c={conv} onAtras={() => setAbierta(null)} /> : conv ? <Chat c={conv} mensajes={e.mensajes[conv.id] ?? []} onAtras={() => setAbierta(null)} /> : (
+        {conv?.tipo === 'canal' ? <Canal key={conv.id} c={conv} onAtras={() => setAbierta(null)} /> : conv ? <Chat c={conv} mensajes={e.mensajes[conv.id] ?? []} onAtras={() => setAbierta(null)} onAbrirChat={setAbierta} /> : (
           <div className="sin-chat">
             <p>Elige un chat.</p>
             <Confianza />
@@ -690,7 +696,12 @@ const IcoReenv = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 
 const IcoEdit = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>;
 const IcoBorrar = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>;
 
-function Adjunto({ m }: { m: Mensaje }) {
+/**
+ * `protegido`: el chat tiene la privacidad avanzada. La app no deja exportar ni
+ * capturar; la web no puede impedir una captura, pero sí deja de ofrecer
+ * "Guardar" y abrir el archivo suelto en otra pestaña (que es guardarlo).
+ */
+function Adjunto({ m, protegido }: { m: Mensaje; protegido: boolean }) {
   const { archivos } = usarMotor();
   const a = m.adjunto!;
   const f = archivos[m.id];
@@ -711,8 +722,8 @@ function Adjunto({ m }: { m: Mensaje }) {
     const src = f?.url ?? (a.miniatura ? `data:image/jpeg;base64,${a.miniatura}` : undefined);
     return (
       <button className={`adjunto imagen ${destapado ? '' : 'spoiler'}`} style={{ aspectRatio: String(proporcion) }}
-        onClick={() => (destapado ? f?.url && window.open(f.url, '_blank', 'noopener') : setDestapado(true))}
-        aria-label={destapado ? 'Abrir la foto' : 'Spoiler: toca para ver'}>
+        onClick={() => (destapado ? !protegido && f?.url && window.open(f.url, '_blank', 'noopener') : setDestapado(true))}
+        aria-label={destapado ? (protegido ? 'Foto' : 'Abrir la foto') : 'Spoiler: toca para ver'}>
         {src && <img src={src} alt="" onLoad={seguirAbajo} onContextMenu={(e) => e.preventDefault()} />}
         {!destapado && <span className="velo-texto">Spoiler · toca para ver</span>}
         {f?.estado === 'bajando' && <span className="velo-texto">Bajando…</span>}
@@ -751,26 +762,67 @@ function Adjunto({ m }: { m: Mensaje }) {
       <span className="nombre-archivo">{a.nombre}</span>
       <span className="tenue">{tamanoLegible(a.bytes)}</span>
       {f?.estado === 'listo' ? (
-        <a className="enlace cian" href={f.url} download={a.nombre}>Guardar</a>
+        protegido
+          ? <span className="tenue">Guardar está desactivado: privacidad avanzada.</span>
+          : <a className="enlace cian" href={f.url} download={a.nombre}>Guardar</a>
       ) : f?.estado === 'bajando' ? (
         <span className="tenue">Bajando…</span>
       ) : (
-        <button className="enlace cian" onClick={() => void descargar(m)}>
-          {a.clase === 'video' || a.clase === 'audio' ? 'Reproducir' : 'Descargar'}
-        </button>
+        // Un documento en un chat protegido no se baja: lo único que se podría
+        // hacer con él aquí es guardarlo. Video y audio sí, para reproducirlos.
+        protegido && a.clase !== 'video' && a.clase !== 'audio'
+          ? <span className="tenue">Ábrelo en el teléfono: este chat tiene privacidad avanzada.</span>
+          : <button className="enlace cian" onClick={() => void descargar(m)}>
+              {a.clase === 'video' || a.clase === 'audio' ? 'Reproducir' : 'Descargar'}
+            </button>
       )}
       {f?.estado === 'error' && <span className="error">{f.error}</span>}
     </div>
   );
 }
 
-function Burbuja({ m, esGrupo, resaltado, onResponder, onEditar, onReenviar }: {
-  m: Mensaje; esGrupo: boolean; resaltado?: boolean; onResponder: () => void; onEditar: () => void; onReenviar: () => void;
+/** Lo que una burbuja necesita saber del chat para dibujar sus tarjetas. */
+interface ContextoBurbuja {
+  /** Privacidad avanzada activa: sin guardar archivos. */
+  protegido: boolean;
+  /** Si desde la web se puede llamar aquí (hoy, solo en directas). */
+  puedeLlamar: boolean;
+  onLlamar: (conVideo: boolean) => void;
+  onAbrirContacto: (username: string) => void;
+  onContestarPedido: (m: Mensaje) => void;
+}
+
+/** El contenido de una tarjeta, si el mensaje lo es. Lo de afuera se sanea dentro (contenidoSeguro.ts). */
+function Tarjeta({ m, ctx }: { m: Mensaje; ctx: ContextoBurbuja }) {
+  const c = m.especial;
+  if (c) {
+    switch (c.type) {
+      case 'com.wtfuck.protocol.Carga.Ubicacion': return <TarjetaUbicacion c={c} />;
+      case 'com.wtfuck.protocol.Carga.UbicacionEnVivo': return <TarjetaViva c={c} esMia={m.esMio} />;
+      case 'com.wtfuck.protocol.Carga.Contacto': return <TarjetaContacto c={c} onAbrir={ctx.onAbrirContacto} />;
+      case 'com.wtfuck.protocol.Carga.Encuesta': return <TarjetaEncuesta m={m} c={c} />;
+      case 'com.wtfuck.protocol.Carga.Evento': return <TarjetaEvento m={m} c={c} />;
+    }
+  }
+  if (m.llamadaProgramada) return <TarjetaLlamada lp={m.llamadaProgramada} puedeLlamar={ctx.puedeLlamar} onLlamar={ctx.onLlamar} />;
+  if (m.pedidoUbicacion) return <TarjetaPedido m={m} onContestar={() => ctx.onContestarPedido(m)} />;
+  return null;
+}
+
+/** Si el mensaje se dibuja como tarjeta (y entonces su texto es solo la versión en palabras). */
+const esTarjeta = (m: Mensaje) => !!(m.especial || m.llamadaProgramada || m.pedidoUbicacion);
+
+function Burbuja({ m, esGrupo, resaltado, ctx, onResponder, onEditar, onReenviar }: {
+  m: Mensaje; esGrupo: boolean; resaltado?: boolean; ctx: ContextoBurbuja; onResponder: () => void; onEditar: () => void; onReenviar: () => void;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const intentar = (f: () => Promise<void>) => void f().catch((x: Error) => setAviso(x.message));
-  const puedeMenu = m.estado !== 'pendiente' && m.estado !== 'fallido';
+  const puedeMenu = m.estado !== 'pendiente' && m.estado !== 'fallido' && !m.sistema;
+  const tarjeta = esTarjeta(m);
+  if (m.sistema) {
+    return <div id={`msj-${m.id}`} className="linea-sistema" role="note">{m.texto}</div>;
+  }
   // Abre el menú en una posición, acotada para que no se salga de la ventana.
   const abrirMenu = (x: number, y: number) => {
     const ancho = 210;
@@ -799,8 +851,8 @@ function Burbuja({ m, esGrupo, resaltado, onResponder, onEditar, onReenviar }: {
           </span>
         </span>
       )}
-      {m.adjunto && <Adjunto m={m} />}
-      {m.texto && <span className="texto">{m.texto}</span>}
+      {m.adjunto && <Adjunto m={m} protegido={ctx.protegido} />}
+      {tarjeta ? <Tarjeta m={m} ctx={ctx} /> : m.texto && <span className="texto">{m.texto}</span>}
       <span className="pie">
         {m.editado && <span>editado</span>}
         {hora(m.creadoEn)} <Estado m={m} />
@@ -842,10 +894,10 @@ function Burbuja({ m, esGrupo, resaltado, onResponder, onEditar, onReenviar }: {
               ))}
             </div>
             <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onResponder(); }}><IcoResp />Responder</button>
-            {(m.texto.trim() || m.adjunto) && (
+            {(m.texto.trim() || m.adjunto) && !tarjeta && (
               <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onReenviar(); }}><IcoReenv />Reenviar</button>
             )}
-            {m.esMio && !m.adjunto && Date.now() - m.creadoEn < VENTANA_EDICION_MS && (
+            {m.esMio && !m.adjunto && !tarjeta && Date.now() - m.creadoEn < VENTANA_EDICION_MS && (
               <button className="menu-it" role="menuitem" onClick={() => { setMenu(null); onEditar(); }}><IcoEdit />Editar</button>
             )}
             {m.esMio && (
@@ -868,8 +920,30 @@ const VENTANA_MSJS = 40;
 /** Un mensaje solo se puede editar durante su primer día (lo fuerza el servidor). */
 const VENTANA_EDICION_MS = 24 * 60 * 60 * 1000;
 
-function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; onAtras: () => void }) {
+function Chat({ c, mensajes: todos, onAtras, onAbrirChat }: {
+  c: Conversacion; mensajes: Mensaje[]; onAtras: () => void; onAbrirChat: (id: string) => void;
+}) {
+  // Los votos salen por la cola como mensajes ocultos: no se dibujan.
+  const mensajes = useMemo(() => todos.filter((m) => !m.oculto), [todos]);
   const [borrador, setBorrador] = useState('');
+  const [menuMas, setMenuMas] = useState(false);
+  const [dialogo, setDialogo] = useState<null | 'ubicacion' | 'encuesta' | 'evento'>(null);
+  const [contestando, setContestando] = useState<string | undefined>(undefined);
+  const [hiloDe, setHiloDe] = useState<Mensaje | null>(null);
+  const [irA, setIrA] = useState<string | null>(null);
+  const protegido = !!c.privacidadAvanzada;
+  // Hilos: cada respuesta ya trae el id de lo que cita (ver datos/hilos.ts).
+  const hilos = useMemo(
+    () => Hilos.de(mensajes.map((m) => ({ id: m.id, creadoEn: m.creadoEn, respondeA: m.cita?.id, retirado: m.retirado, sistema: m.sistema, m }))),
+    [mensajes],
+  );
+  const ctx: ContextoBurbuja = {
+    protegido,
+    puedeLlamar: c.tipo === 'directa',
+    onLlamar: (conVideo) => void iniciarLlamada(c.id, titulo(c), conVideo).catch(() => undefined),
+    onAbrirContacto: (u) => void empezarChat(u).then(onAbrirChat).catch((x: Error) => setErrorArchivo(x.message)),
+    onContestarPedido: (m) => { setContestando(m.id); setDialogo('ubicacion'); },
+  };
   const [verHuellas, setVerHuellas] = useState(false);
   const [verGifs, setVerGifs] = useState(false);
   const [verStickers, setVerStickers] = useState(false);
@@ -924,7 +998,26 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
     setLimite(VENTANA_MSJS);
     setBuscando(false);
     setConsulta('');
+    setMenuMas(false);
+    setDialogo(null);
+    setHiloDe(null);
   }, [c.id]);
+
+  /** Ir a un mensaje desde el hilo: si es viejo, primero se carga hasta él. */
+  function irAMensaje(id: string) {
+    const i = mensajes.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    if (!buscando && i < mensajes.length - limite) setLimite(mensajes.length - i);
+    setHiloDe(null);
+    setIrA(id);
+  }
+
+  useEffect(() => {
+    if (!irA) return;
+    document.getElementById(`msj-${irA}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const t = setTimeout(() => setIrA(null), 1600);
+    return () => clearTimeout(t);
+  }, [irA, limite]);
 
   // Al cambiar la consulta, el primer resultado pasa a ser el vigente.
   useEffect(() => { setCualMatch(0); }, [consulta]);
@@ -1109,12 +1202,40 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
           </span>
         </div>
       )}
+      {protegido && (
+        <div className="privacidad" role="note">
+          <span>
+            <b>Privacidad avanzada activada.</b> En este chat la web no deja copiar el texto ni guardar los archivos. Es una
+            cortesía entre aparatos, no un candado: un navegador no puede impedir una captura de pantalla.
+          </span>
+        </div>
+      )}
       {verHuellas && <Huellas c={c} onCerrar={() => setVerHuellas(false)} />}
+      {dialogo === 'ubicacion' && (
+        <DialogoUbicacion conversacionId={c.id} pedidoId={contestando} onCerrar={() => { setDialogo(null); setContestando(undefined); }} />
+      )}
+      {dialogo === 'encuesta' && <DialogoEncuesta conversacionId={c.id} onCerrar={() => setDialogo(null)} />}
+      {dialogo === 'evento' && <DialogoEvento conversacionId={c.id} onCerrar={() => setDialogo(null)} />}
+      {hiloDe && (
+        <DialogoHilo
+          raiz={hiloDe}
+          respuestas={hilos.de(hiloDe.id).map((x) => x.m)}
+          onIr={(m) => irAMensaje(m.id)}
+          onResponder={() => { const r = hiloDe; setHiloDe(null); setEditando(null); setCitado(r); caja.current?.focus(); }}
+          onCerrar={() => setHiloDe(null)}
+        />
+      )}
       {verGifs && <PanelGifs conversacionId={c.id} onCerrar={() => setVerGifs(false)} />}
       {verStickers && <PanelStickers conversacionId={c.id} onCerrar={() => setVerStickers(false)} />}
       {reenviando && <DialogoReenviar m={reenviando} actual={c.id} onCerrar={() => setReenviando(null)} />}
       {verTemporales && <DialogoTemporales actual={c.temporalesSegundos ?? 0} conversacionId={c.id} onCerrar={() => setVerTemporales(false)} />}
-      <div className="mensajes" role="log" aria-live="polite" ref={cajaMsjs} onScroll={alScroll}>
+      <div
+        className={`mensajes ${protegido ? 'protegido' : ''}`} role="log" aria-live="polite" ref={cajaMsjs} onScroll={alScroll}
+        // Privacidad avanzada: sin copiar ni cortar desde la lista de mensajes.
+        onCopy={protegido ? (ev) => ev.preventDefault() : undefined}
+        onCut={protegido ? (ev) => ev.preventDefault() : undefined}
+        onDragStart={protegido ? (ev) => ev.preventDefault() : undefined}
+      >
         {limite < mensajes.length && (
           <div className="cargar-mas"><span>Cargando mensajes anteriores…</span></div>
         )}
@@ -1124,10 +1245,13 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
           return (
             <Fragment key={m.id}>
               {nuevoDia && <div className="dia-sep"><span>{diaDe(m.creadoEn)}</span></div>}
-              <Burbuja m={m} esGrupo={esGrupo} resaltado={m.id === idActual}
+              <Burbuja m={m} esGrupo={esGrupo} resaltado={m.id === idActual || m.id === irA} ctx={ctx}
                 onResponder={() => { setEditando(null); setCitado(m); caja.current?.focus(); }}
                 onEditar={() => { setCitado(null); setEditando(m); setBorrador(m.texto); caja.current?.focus(); }}
                 onReenviar={() => setReenviando(m)} />
+              {!m.retirado && !m.sistema && hilos.cuantas(m.id) > 0 && (
+                <ContadorHilo cuantas={hilos.cuantas(m.id)} esMio={m.esMio} onAbrir={() => setHiloDe(m)} />
+              )}
             </Fragment>
           );
         })}
@@ -1155,6 +1279,34 @@ function Chat({ c, mensajes, onAtras }: { c: Conversacion; mensajes: Mensaje[]; 
       ) : (
       <footer className="escribir">
         <input ref={selector} type="file" multiple hidden onChange={(e) => elegirArchivo(e.target.files)} />
+        <button className="adjuntar" onClick={() => setMenuMas((v) => !v)} aria-label="Más: ubicación, encuesta, evento"
+          aria-haspopup="menu" aria-expanded={menuMas} title="Ubicación, encuesta, evento" disabled={!!editando}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+        </button>
+        {menuMas && (
+          <>
+            <div className="velo-menu" onClick={() => setMenuMas(false)} />
+            <div className="menu-msj menu-mas" role="menu">
+              <button className="menu-it" role="menuitem" onClick={() => { setMenuMas(false); setContestando(undefined); setDialogo('ubicacion'); }}>
+                Compartir mi ubicación
+              </button>
+              {sePuedePedirUbicacion(c) && (
+                <button className="menu-it" role="menuitem" onClick={() => {
+                  setMenuMas(false);
+                  void pedirUbicacion(c.id).catch((x: Error) => setErrorArchivo(x.message));
+                }}>Pedir su ubicación</button>
+              )}
+              {puedeCrearEncuesta(c) && (
+                <button className="menu-it" role="menuitem" onClick={() => { setMenuMas(false); setDialogo('encuesta'); }}>Encuesta</button>
+              )}
+              {puedeCrearEvento(c) && (
+                <button className="menu-it" role="menuitem" onClick={() => { setMenuMas(false); setDialogo('evento'); }}>Evento</button>
+              )}
+            </div>
+          </>
+        )}
         <button className="adjuntar" onClick={() => selector.current?.click()} aria-label="Adjuntar un archivo" title="Adjuntar (el texto escrito va como pie)" disabled={!!editando}>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6L15 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />

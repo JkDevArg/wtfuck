@@ -50,6 +50,33 @@ export interface CargaTexto {
   baliza: string | null;
   /** Menú de botones de un bot. Al tocar uno se envía su `valor`. */
   botones?: Boton[] | null;
+  // Los cuatro que siguen son `@EncodeDefault(NEVER)` en Kotlin: si valen null
+  // NO se escriben. Por eso son opcionales y `texto()` no los pone: un texto
+  // común sale byte a byte igual que antes.
+  /** Privacidad avanzada del chat: true la activa, false la quita. */
+  privacidadAvanzada?: boolean | null;
+  /** La etiqueta de quien escribe en un grupo. La web no la usa. */
+  etiquetaMiembro?: string | null;
+  /** Una llamada programada: el cuerpo la dice en palabras. */
+  llamadaProgramada?: LlamadaProgramada | null;
+  /** "¿Me compartes tu ubicación?" con botón para contestar. */
+  pedidoUbicacion?: PedidoUbicacion | null;
+}
+
+/** protocol/Llamadas.kt: LlamadaProgramada. Solo datos para dibujar una tarjeta. */
+export interface LlamadaProgramada {
+  titulo: string;
+  /** Epoch ms de cuando empieza. */
+  cuandoMs: number;
+  conVideo: boolean;
+}
+
+/**
+ * protocol/Sobre.kt: PedidoUbicacion. `contestadoEn` NO viaja: lo escribe
+ * quien recibe al contestar, y si llega con algo se pisa con 0 al guardar.
+ */
+export interface PedidoUbicacion {
+  contestadoEn: number;
 }
 
 export interface MensajeHistorico {
@@ -151,6 +178,86 @@ export interface CargaHistoria {
   adjunto: CargaAdjunto | null;
 }
 
+// --- Módulo M y AM: contenido con estructura. Ver Sobre.kt. Los campos van en
+//     el orden de Kotlin y TODOS se escriben (encodeDefaults = true). ---
+export const TIPO_UBICACION = 'com.wtfuck.protocol.Carga.Ubicacion';
+export const TIPO_UBICACION_VIVA = 'com.wtfuck.protocol.Carga.UbicacionEnVivo';
+export const TIPO_UBICACION_VIVA_FIN = 'com.wtfuck.protocol.Carga.UbicacionEnVivoFin';
+export const TIPO_CONTACTO = 'com.wtfuck.protocol.Carga.Contacto';
+export const TIPO_ENCUESTA = 'com.wtfuck.protocol.Carga.Encuesta';
+export const TIPO_EVENTO = 'com.wtfuck.protocol.Carga.Evento';
+export const TIPO_VOTO = 'com.wtfuck.protocol.Carga.Voto';
+
+export interface CargaUbicacion {
+  type: typeof TIPO_UBICACION;
+  lat: number;
+  lon: number;
+  /** Int en Kotlin: tiene que viajar ENTERO o el otro lado no lo lee. */
+  precisionM: number;
+  etiqueta: string;
+  /** Si quien la manda acepta que se dibuje un mapa (baldosas de un tercero). */
+  conMapa: boolean;
+}
+
+/** Un punto de la estela de una ubicación en vivo. No viaja. */
+export interface PuntoEstela { lat: number; lon: number; en: number }
+
+export interface CargaUbicacionViva {
+  type: typeof TIPO_UBICACION_VIVA;
+  /** El id del mensaje que abrió el compartido. */
+  mensajeId: string;
+  lat: number;
+  lon: number;
+  precisionM: number;
+  /** Cuándo deja de valer, en epoch ms. 0 = se cortó a mano. */
+  hasta: number;
+  /** Va subiendo; una actualización con secuencia menor o igual se descarta. */
+  secuencia: number;
+  /** Cuándo se supo, con el reloj de QUIEN GUARDA. No viaja. */
+  recibidaEn: number;
+  conMapa: boolean;
+  estela: PuntoEstela[];
+}
+
+export interface CargaUbicacionVivaFin {
+  type: typeof TIPO_UBICACION_VIVA_FIN;
+  mensajeId: string;
+}
+
+export interface CargaContacto {
+  type: typeof TIPO_CONTACTO;
+  username: string;
+  /** Como lo veía quien comparte: una pista, no la verdad. */
+  nombre: string;
+}
+
+export interface CargaEncuesta {
+  type: typeof TIPO_ENCUESTA;
+  pregunta: string;
+  opciones: string[];
+  multiple: boolean;
+  /** Epoch ms. 0 = no cierra. */
+  cierraEn: number;
+}
+
+export interface CargaEvento {
+  type: typeof TIPO_EVENTO;
+  titulo: string;
+  cuandoMs: number;
+  lugar: string;
+  nota: string;
+}
+
+/** Reemplaza por completo el voto anterior de esa persona. Vacío = retirarlo. */
+export interface CargaVoto {
+  type: typeof TIPO_VOTO;
+  consultaId: string;
+  opciones: number[];
+}
+
+/** Lo que se dibuja como tarjeta propia dentro de una burbuja. */
+export type CargaEspecial = CargaUbicacion | CargaUbicacionViva | CargaContacto | CargaEncuesta | CargaEvento;
+
 /** Cualquier otra carga: la web todavía no la muestra, pero la acusa. */
 export interface CargaOtra {
   type: string;
@@ -168,6 +275,13 @@ export type Carga =
   | CargaLlamadaRespuesta
   | CargaLlamadaCandidato
   | CargaLlamadaFin
+  | CargaUbicacion
+  | CargaUbicacionViva
+  | CargaUbicacionVivaFin
+  | CargaContacto
+  | CargaEncuesta
+  | CargaEvento
+  | CargaVoto
   | CargaOtra;
 
 // Constructores de señalización. Los campos van EN EL ORDEN de Kotlin (Sobre.kt):
@@ -263,6 +377,94 @@ export const esLlamadaOferta = (c: Carga): c is CargaLlamadaOferta => c.type ===
 export const esLlamadaRespuesta = (c: Carga): c is CargaLlamadaRespuesta => c.type === TIPO_LLAMADA_RESPUESTA;
 export const esLlamadaCandidato = (c: Carga): c is CargaLlamadaCandidato => c.type === TIPO_LLAMADA_CANDIDATO;
 export const esLlamadaFin = (c: Carga): c is CargaLlamadaFin => c.type === TIPO_LLAMADA_FIN;
+export const esUbicacion = (c: Carga): c is CargaUbicacion => c.type === TIPO_UBICACION;
+export const esUbicacionViva = (c: Carga): c is CargaUbicacionViva => c.type === TIPO_UBICACION_VIVA;
+export const esUbicacionVivaFin = (c: Carga): c is CargaUbicacionVivaFin => c.type === TIPO_UBICACION_VIVA_FIN;
+export const esContacto = (c: Carga): c is CargaContacto => c.type === TIPO_CONTACTO;
+export const esEncuesta = (c: Carga): c is CargaEncuesta => c.type === TIPO_ENCUESTA;
+export const esEvento = (c: Carga): c is CargaEvento => c.type === TIPO_EVENTO;
+export const esVoto = (c: Carga): c is CargaVoto => c.type === TIPO_VOTO;
+
+// ---------------------------------------------------------------------------
+//  Constructores del módulo M (los que la web MANDA). Mismo orden que Kotlin.
+// ---------------------------------------------------------------------------
+
+/**
+ * Una ubicación de una vez. `precisionM` se redondea: en Kotlin es Int, y un
+ * "15.5" haría fallar al teléfono al leer el sobre entero.
+ */
+export function ubicacion(lat: number, lon: number, precisionM: number, etiqueta = '', conMapa = false): CargaUbicacion {
+  const p = Number.isFinite(precisionM) ? Math.min(2_147_483_647, Math.max(0, Math.round(precisionM))) : 0;
+  return { type: TIPO_UBICACION, lat, lon, precisionM: p, etiqueta, conMapa };
+}
+
+export function contacto(username: string, nombre = ''): CargaContacto {
+  return { type: TIPO_CONTACTO, username, nombre };
+}
+
+export function encuesta(pregunta: string, opciones: string[], multiple = false, cierraEn = 0): CargaEncuesta {
+  return { type: TIPO_ENCUESTA, pregunta, opciones, multiple, cierraEn: Math.trunc(cierraEn) };
+}
+
+export function evento(titulo: string, cuandoMs: number, lugar = '', nota = ''): CargaEvento {
+  return { type: TIPO_EVENTO, titulo, cuandoMs: Math.trunc(cuandoMs), lugar, nota };
+}
+
+export function voto(consultaId: string, opciones: number[]): CargaVoto {
+  return { type: TIPO_VOTO, consultaId, opciones };
+}
+
+/** Lo que dice `PedidosUbicacion.TEXTO` en la app: lo ven quienes no dibujan la tarjeta. */
+export const TEXTO_PEDIDO_UBICACION = '📍 ¿Me compartes tu ubicación?';
+
+/** Un pedido de ubicación: un texto con la tarjeta, como en la app. */
+export function pedidoUbicacion(): CargaTexto {
+  return { ...texto(TEXTO_PEDIDO_UBICACION), pedidoUbicacion: { contestadoEn: 0 } };
+}
+
+/**
+ * Lo que se le DECLARA al servidor al registrar un mensaje (Sobre.kt:
+ * ClaseContenido). El servidor exige `encuesta.crear` y `evento.crear`; las
+ * demás las acepta a quien puede escribir. Cualquier otra cosa es un 400.
+ */
+export const ClaseContenido = {
+  TEXTO: '',
+  UBICACION: 'ubicacion',
+  UBICACION_VIVA: 'ubicacion_viva',
+  UBICACION_VIVA_FIN: 'ubicacion_viva_fin',
+  CONTACTO: 'contacto',
+  ENCUESTA: 'encuesta',
+  EVENTO: 'evento',
+  VOTO: 'voto',
+} as const;
+
+/** La clase de una carga, igual que `claseDe` del Repositorio de la app. */
+export function claseDe(c: Carga): string {
+  switch (c.type) {
+    case TIPO_UBICACION: return ClaseContenido.UBICACION;
+    case TIPO_CONTACTO: return ClaseContenido.CONTACTO;
+    case TIPO_ENCUESTA: return ClaseContenido.ENCUESTA;
+    case TIPO_EVENTO: return ClaseContenido.EVENTO;
+    case TIPO_VOTO: return ClaseContenido.VOTO;
+    case TIPO_UBICACION_VIVA: return ClaseContenido.UBICACION_VIVA;
+    case TIPO_UBICACION_VIVA_FIN: return ClaseContenido.UBICACION_VIVA_FIN;
+    default: return ClaseContenido.TEXTO;
+  }
+}
+
+/** Sobre.kt: TopesConsulta. Lo máximo que se crea y lo máximo que se dibuja. */
+export const TopesConsulta = {
+  OPCIONES: 12,
+  LARGO_OPCION: 100,
+  LARGO_PREGUNTA: 300,
+  LARGO_TITULO: 150,
+  LARGO_LUGAR: 200,
+  LARGO_NOTA: 600,
+  LARGO_NOMBRE: 60,
+} as const;
+
+/** Sobre.kt: FORMA_USERNAME. */
+export const FORMA_USERNAME = /^[a-z0-9_]{3,24}$/;
 
 // ---------------------------------------------------------------------------
 //  Relleno (protocol/Relleno.kt): esconder el largo del mensaje
@@ -410,6 +612,12 @@ export interface ConversacionResumen {
   archivado: boolean;
   fijado: boolean;
   esSolicitud: boolean;
+  /**
+   * Mi rol y su jerarquía aquí. La UI lo usa para no ofrecer puertas que dan
+   * 403 (crear eventos pide 50, moderador), NUNCA para autorizar.
+   */
+  miRol?: string;
+  miJerarquia?: number;
   /** Foto del grupo o canal, o 0/ausente si no tiene. En directas es 0. */
   avatarVersion?: number;
   /** Mensajes temporales: segundos tras los que un mensaje nuevo se borra solo. 0/ausente = permanentes. */

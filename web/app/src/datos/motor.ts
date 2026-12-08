@@ -8,15 +8,17 @@
 // docs/12-VERSION-WEB.md. Las diferencias a propósito con la app se marcan
 // con "DIFERENCIA".
 import { ErrorApi, cuandoSePierdaLaSesion, pedir, usarToken } from './api';
-import { borrar, guardar, leer, todas, vaciarTodo } from './boveda';
+import { borrar, guardar, leer, leerDesde, todas, vaciarTodo } from './boveda';
 import * as cripto from './cripto';
 import {
-  aBytes, adjunto, b64, deBytes, edicion, esAdjunto, esConClave, esEdicion, esHistoria, esHistorial, esTexto, mencionesEn,
+  aBytes, adjunto, b64, claseDe as claseDeCarga, ClaseContenido, deBytes, edicion, encuesta, esAdjunto, esConClave, esContacto, esEdicion, esEncuesta,
+  esEvento, esHistoria, esHistorial, esTexto, esUbicacion, esUbicacionViva, esUbicacionVivaFin, esVoto, evento, mencionesEn,
   esLlamadaOferta, esLlamadaRespuesta, esLlamadaCandidato, esLlamadaFin,
-  nuevoId, respuesta, texto, TIPO_CIFRADO,
-  type Bajada, type Boton, type Carga, type CitaHistoria, type ConversacionResumen, type CopiaCifrada, type Destino, type PaqueteClaves,
-  type Subida, type UsuarioPublico, type VincularHecho,
+  nuevoId, respuesta, texto, TEXTO_PEDIDO_UBICACION, TIPO_CIFRADO, TIPO_ENCUESTA, TIPO_EVENTO, TIPO_UBICACION_VIVA, TopesConsulta, ubicacion, voto,
+  type Bajada, type Boton, type Carga, type CargaEspecial, type CargaVoto, type CitaHistoria, type ConversacionResumen, type CopiaCifrada,
+  type Destino, type LlamadaProgramada, type PaqueteClaves, type PedidoUbicacion, type Subida, type UsuarioPublico, type VincularHecho,
 } from './protocolo';
+import { llamadaSegura, normalizarEspecial, opcionesDeVoto, resumenEspecial, type VotoGuardado } from './contenidoSeguro';
 import { mimeParaReproducir, type NotaGrabada } from './grabadora';
 import * as recuperacion from './recuperacion';
 import { guardarContenidoHistoria } from './historias';
@@ -89,6 +91,24 @@ export interface Mensaje {
   botones?: Boton[];
   /** La historia (estado) que este mensaje responde, si responde una. */
   citaHistoria?: CitaHistoria;
+  /**
+   * Contenido con estructura (ubicación, en vivo, contacto, encuesta, evento),
+   * con los tipos ya comprobados. Se dibuja como tarjeta y se SANEA al dibujar
+   * (contenidoSeguro.ts). `texto` guarda su resumen para la lista y el buscador.
+   */
+  especial?: CargaEspecial;
+  /** Un texto con tarjeta de llamada programada, ya saneada. */
+  llamadaProgramada?: LlamadaProgramada;
+  /** Un texto con tarjeta de pedido de ubicación. `contestadoEn` es SOLO de este navegador. */
+  pedidoUbicacion?: PedidoUbicacion;
+  /** Línea de sistema (un cambio de privacidad avanzada): sin menú ni hilo. */
+  sistema?: boolean;
+  /** Sobre que sale por la cola pero no se dibuja: un voto. */
+  oculto?: boolean;
+  /** Lo que lleva un mensaje oculto. */
+  voto?: CargaVoto;
+  /** Lo que se le declara al servidor al registrarlo (ClaseContenido). */
+  clase?: string;
 }
 
 export interface Conversacion extends ConversacionResumen {
@@ -96,6 +116,13 @@ export interface Conversacion extends ConversacionResumen {
   ultimo?: { texto: string; creadoEn: number; esMio: boolean };
   /** Aparatos de esta conversación cuya identidad cambió y nadie miró. */
   identidadCambio?: { dispositivo: string; username: string }[];
+  /**
+   * Privacidad avanzada (app: `PrivacidadAvanzada`). Viaja cifrada dentro de un
+   * texto, no la sabe el servidor: por eso vive aquí y no en el listado.
+   */
+  privacidadAvanzada?: boolean;
+  /** El último cambio aplicado: gana la hora mayor y, si empatan, el id mayor. */
+  privacidadMarca?: { en: number; id: string };
 }
 
 export type Conexion = 'sin-vincular' | 'conectando' | 'en-linea' | 'sin-red' | 'otra-pestana' | 'desvinculado';
@@ -111,6 +138,8 @@ export interface Instantanea {
   conexion: Conexion;
   conversaciones: Conversacion[];
   mensajes: Record<string, Mensaje[]>;
+  /** Votos de encuestas y eventos por id de consulta: el último de cada persona. */
+  votos: Record<string, VotoLocal[]>;
   aviso: string | null;
   errorCerrado: string | null;
   /** Avisos del navegador: el permiso y si dicen quién escribió. */
@@ -153,6 +182,7 @@ let estado: Instantanea = {
   conexion: 'sin-vincular',
   conversaciones: [],
   mensajes: {},
+  votos: {},
   aviso: null,
   avisos: {
     permiso: 'Notification' in window ? Notification.permission : 'sin-soporte',
@@ -228,7 +258,44 @@ async function releerBoveda(): Promise<void> {
   }
   for (const l of Object.values(mensajes)) l.sort((a, b) => a.creadoEn - b.creadoEn);
   const orden = [...convs].sort((a, b) => (b.ultimo?.creadoEn ?? 0) - (a.ultimo?.creadoEn ?? 0));
-  cambiar({ conversaciones: orden, mensajes });
+  cambiar({ conversaciones: orden, mensajes, votos: await leerVotos() });
+}
+
+// ---------------------------------------------------------------------------
+//  Votos de encuestas y eventos
+// ---------------------------------------------------------------------------
+//
+// Como la app (tabla `voto`): uno por persona y consulta, y el nuevo REEMPLAZA
+// al anterior. Se guardan aunque la encuesta no haya llegado todavía: en un
+// grupo el voto de alguien puede adelantarse a la encuesta, y espera aquí.
+//
+// DIFERENCIA con la app: se guarda también la conversación por la que llegó, y
+// solo cuenta en la encuesta de ESA conversación. Si no, alguien de otro chat
+// podría sumar votos a una encuesta de un chat en el que no está, adivinando
+// el id. Y un voto más viejo que el guardado no lo pisa (un reintento tardío).
+
+export interface VotoLocal extends VotoGuardado { conversacionId: string }
+
+const claveVoto = (v: VotoGuardado) => `voto:${v.consultaId}|${v.votante.toLowerCase()}`;
+
+async function leerVotos(): Promise<Record<string, VotoLocal[]>> {
+  const out: Record<string, VotoLocal[]> = {};
+  for (const v of await leerDesde<VotoLocal>('cuenta', 'voto:')) (out[v.consultaId] ??= []).push(v);
+  return out;
+}
+
+async function guardarVoto(v: VotoLocal): Promise<void> {
+  const lista = estado.votos[v.consultaId] ?? [];
+  const ya = lista.find((x) => x.votante.toLowerCase() === v.votante.toLowerCase());
+  if (ya && ya.creadoEn > v.creadoEn) return;
+  await guardar('cuenta', claveVoto(v), v);
+  avisarCambio();
+  cambiar({ votos: { ...estado.votos, [v.consultaId]: [...lista.filter((x) => x !== ya), v] } });
+}
+
+/** Los votos que cuentan en la encuesta o el evento `m`: los de su conversación. */
+export function votosDe(m: Mensaje): VotoGuardado[] {
+  return (estado.votos[m.id] ?? []).filter((v) => v.conversacionId === m.conversacionId);
 }
 
 const PREKEYS_OBJETIVO = 100;
@@ -259,8 +326,17 @@ async function guardarMensaje(m: Mensaje): Promise<boolean> {
     (a, b) => a.creadoEn - b.creadoEn,
   );
   cambiar({ mensajes: { ...estado.mensajes, [m.conversacionId]: lista } });
-  await tocarConversacion(m);
+  // Un voto no es algo que alguien dijo: ni mueve la lista ni cuenta como nuevo.
+  if (!m.oculto) await tocarConversacion(m);
   return true;
+}
+
+/** Saca un mensaje de todos lados. Lo usan los ocultos ya enviados. */
+async function quitarMensaje(m: Mensaje): Promise<void> {
+  porId.delete(m.id);
+  await borrar('mensajes', claveMsj(m));
+  avisarCambio();
+  cambiar({ mensajes: { ...estado.mensajes, [m.conversacionId]: (estado.mensajes[m.conversacionId] ?? []).filter((x) => x.id !== m.id) } });
 }
 
 async function actualizarMensaje(id: string, cambio: Partial<Mensaje>): Promise<void> {
@@ -350,7 +426,7 @@ export async function iniciar(): Promise<void> {
     (mensajes[m.conversacionId] ??= []).push(m);
   }
   for (const l of Object.values(mensajes)) l.sort((a, b) => a.creadoEn - b.creadoEn);
-  cambiar({ sesion: s, mensajes, conexion: 'conectando' });
+  cambiar({ sesion: s, mensajes, votos: await leerVotos(), conexion: 'conectando' });
   await publicarConversaciones(convs);
   void arrancarEnLinea();
 }
@@ -570,6 +646,9 @@ export async function sincronizarConversaciones(): Promise<void> {
     ...c,
     noLeidos: viejas.get(c.id)?.noLeidos ?? 0,
     ultimo: viejas.get(c.id)?.ultimo,
+    // Lo que el servidor no sabe y no puede devolver: se conserva.
+    privacidadAvanzada: viejas.get(c.id)?.privacidadAvanzada,
+    privacidadMarca: viejas.get(c.id)?.privacidadMarca,
   }));
   for (const v of viejas.keys()) if (!convs.some((c) => c.id === v)) await borrar('conversaciones', v);
   await publicarConversaciones(convs);
@@ -599,7 +678,7 @@ async function perderVinculo(): Promise<void> {
   } catch {
     // Sin sessionStorage, el aviso se ve igual hasta recargar.
   }
-  cambiar({ sesion: null, conexion: 'desvinculado', conversaciones: [], mensajes: {}, aviso });
+  cambiar({ sesion: null, conexion: 'desvinculado', conversaciones: [], mensajes: {}, votos: {}, aviso });
 }
 
 export async function salir(): Promise<void> {
@@ -813,21 +892,44 @@ async function recibir(e: Extract<Bajada, { type: 'entrega' }>): Promise<void> {
   }
 
   const esMio = e.origenUsername.toLowerCase() === s.username.toLowerCase();
+  const id = e.mensajeId || e.sobreId;
   if (carga === null) {
     // Igual que la app: se deja constancia y se acusa, para no reentregarlo
     // para siempre.
     await guardarMensaje({
-      id: e.mensajeId || e.sobreId, conversacionId: e.conversacionId, autor: e.origenUsername, esMio,
+      id, conversacionId: e.conversacionId, autor: e.origenUsername, esMio,
       texto: '(no se pudo descifrar)', creadoEn: e.creadoEn, estado: esMio ? 'enviado' : 'entregado',
     });
-  } else if (esTexto(carga) || esAdjunto(carga)) {
+  } else if (esVoto(carga)) {
+    // Un voto no es un mensaje: no se muestra, no avisa y no cuenta como no
+    // leído. Reemplaza el anterior de esa persona.
+    const opciones = opcionesDeVoto(carga.opciones);
+    if (typeof carga.consultaId === 'string' && opciones && e.conversacionId) {
+      await guardarVoto({
+        consultaId: carga.consultaId, votante: e.origenUsername, opciones, creadoEn: e.creadoEn, conversacionId: e.conversacionId,
+      });
+    }
+  } else if (esUbicacionViva(carga) && e.mensajeId && e.mensajeId !== carga.mensajeId) {
+    // Una posición nueva de un compartido: pisa la tarjeta del mensaje que lo
+    // abrió (el que lleva su propio id como `mensajeId`). No crea nada.
+    const n = normalizarEspecial(carga);
+    if (n?.type === TIPO_UBICACION_VIVA) await aplicarUbicacionViva(n, e.origenUsername);
+  } else if (esUbicacionVivaFin(carga)) {
+    if (typeof carga.mensajeId === 'string') await terminarUbicacionViva(carga.mensajeId, e.origenUsername);
+  } else if (esTexto(carga) && typeof carga.privacidadAvanzada === 'boolean') {
+    // Privacidad avanzada: un ajuste del chat con su línea, no un mensaje.
+    await recibirPrivacidad(e, id, carga.privacidadAvanzada, esMio);
+  } else if (
+    esTexto(carga) || esAdjunto(carga) || esUbicacion(carga) || esUbicacionViva(carga) || esContacto(carga) ||
+    esEncuesta(carga) || esEvento(carga)
+  ) {
     const m: Mensaje = {
-      id: e.mensajeId || e.sobreId, conversacionId: e.conversacionId, autor: e.origenUsername, esMio,
+      id, conversacionId: e.conversacionId, autor: e.origenUsername, esMio,
       texto: '', creadoEn: e.creadoEn, estado: esMio ? 'enviado' : 'entregado',
       leidoPorMi: esMio ? true : undefined,
     };
     if (esTexto(carga)) {
-      m.texto = carga.cuerpo;
+      m.texto = typeof carga.cuerpo === 'string' ? carga.cuerpo : '';
       if (carga.respondeA && carga.respondeTexto != null) {
         m.cita = { id: carga.respondeA, texto: carga.respondeTexto, autor: carga.respondeAutor ?? '' };
       }
@@ -837,7 +939,14 @@ async function recibir(e: Extract<Bajada, { type: 'entrega' }>): Promise<void> {
       // Botones de un bot: solo de mensajes ajenos (los míos no los muestro como
       // menú) y solo si vienen con contenido.
       if (!esMio && Array.isArray(carga.botones) && carga.botones.length) m.botones = carga.botones.slice(0, 12);
-    } else {
+      // Las tarjetas que viajan dentro de un texto. El cuerpo ya las dice en
+      // palabras: si algo no cuadra, queda el texto y nada más.
+      const lp = llamadaSegura(carga.llamadaProgramada);
+      if (lp) m.llamadaProgramada = lp;
+      // `contestadoEn` NO viaja: si llega con algo se pisa con 0, o quien pide
+      // estaría marcando el pedido como contestado en este navegador.
+      if (carga.pedidoUbicacion && typeof carga.pedidoUbicacion === 'object') m.pedidoUbicacion = { contestadoEn: 0 };
+    } else if (esAdjunto(carga)) {
       const clase = (Object.keys(LIMITES).includes(carga.clase) ? carga.clase : 'documento') as Clase;
       // Igual que la app: "ver una vez" no trae ni pie ni miniatura que mostrar,
       // y el spoiler y la forma solo valen donde tienen sentido.
@@ -848,6 +957,17 @@ async function recibir(e: Extract<Bajada, { type: 'entrega' }>): Promise<void> {
         duracionMs: carga.duracionMs, miniatura: carga.unaVez ? '' : miniaturaSegura(carga.miniatura), onda: carga.onda,
         unaVez: carga.unaVez, spoiler: carga.spoiler && (clase === 'imagen' || clase === 'video'), listo: true,
       };
+    } else {
+      // Contenido con estructura. Los tipos se comprueban aquí (kotlinx lo
+      // haría al decodificar); lo largo se recorta al dibujar.
+      const n = normalizarEspecial(carga);
+      if (n) {
+        // La hora de la última posición es la de ESTE reloj, no la del otro.
+        m.especial = n.type === TIPO_UBICACION_VIVA ? { ...n, recibidaEn: Date.now() } : n;
+        m.texto = resumenEspecial(n);
+      } else {
+        m.texto = '(este contenido no se pudo leer)';
+      }
     }
     const nuevo = await guardarMensaje(m);
     if (!esMio && nuevo) avisar(m);
@@ -855,8 +975,12 @@ async function recibir(e: Extract<Bajada, { type: 'entrega' }>): Promise<void> {
   } else if (esEdicion(carga)) {
     // DIFERENCIA con la app: solo el AUTOR puede editar su mensaje. La app no
     // lo comprueba, y cualquiera en el grupo podría reescribir lo de otro.
+    // Las tarjetas no se editan: la app tampoco lo ofrece.
     const original = porId.get(carga.mensajeId);
-    if (original && original.autor.toLowerCase() === e.origenUsername.toLowerCase() && !original.retirado) {
+    if (
+      original && original.autor.toLowerCase() === e.origenUsername.toLowerCase() && !original.retirado &&
+      !original.especial && !original.llamadaProgramada && !original.pedidoUbicacion && !original.sistema
+    ) {
       await actualizarMensaje(original.id, { texto: carga.textoNuevo, editado: true });
     }
   } else if (esHistorial(carga)) {
@@ -1239,7 +1363,9 @@ export async function retirar(m: Mensaje): Promise<void> {
  * destino.
  */
 export async function reenviar(m: Mensaje, destinoId: string): Promise<void> {
-  if (m.retirado) return;
+  // Las tarjetas no se reenvían: una encuesta reenviada no tendría sus votos,
+  // y la ubicación de otro no es mía para repartir.
+  if (m.retirado || m.especial || m.sistema || m.oculto) return;
   if (m.adjunto) {
     const adj = m.adjunto;
     if (!estado.archivos[m.id]?.url) await descargar(m);
@@ -1314,6 +1440,158 @@ async function refrescarReacciones(mensajeId: string): Promise<void> {
   if (!porId.has(mensajeId)) return;
   const meta = await pedir<{ reacciones: Reaccion[] }>('GET', `/v1/mensajes/${mensajeId}`);
   await actualizarMensaje(mensajeId, { reacciones: meta.reacciones });
+}
+
+// ---------------------------------------------------------------------------
+//  Módulo M: ubicaciones, encuestas, eventos y pedidos (como el Repositorio)
+// ---------------------------------------------------------------------------
+
+type CargaViva = Extract<CargaEspecial, { type: typeof TIPO_UBICACION_VIVA }>;
+
+/**
+ * Una posición nueva de un compartido en vivo.
+ *
+ * Se descarta la que llega sin su mensaje (se adelantó al que abre el
+ * compartido), la de un compartido ya cortado, y la vieja (secuencia menor o
+ * igual: un reintento tardío movería el punto hacia atrás).
+ *
+ * DIFERENCIA con la app: solo cuenta si la manda QUIEN abrió el compartido. La
+ * app no lo mira, y cualquiera del grupo podría mover el punto de otro.
+ */
+async function aplicarUbicacionViva(c: CargaViva, autor: string): Promise<void> {
+  const m = porId.get(c.mensajeId);
+  const actual = m?.especial;
+  if (!m || actual?.type !== TIPO_UBICACION_VIVA || m.autor.toLowerCase() !== autor.toLowerCase()) return;
+  if (actual.hasta <= 0 || c.secuencia <= actual.secuencia) return;
+  await actualizarMensaje(m.id, { especial: { ...c, recibidaEn: Date.now() } });
+}
+
+/** Se dejó de compartir antes de tiempo: `hasta` = 0, que no es una fecha y nada lo revive. */
+async function terminarUbicacionViva(mensajeId: string, autor: string): Promise<void> {
+  const m = porId.get(mensajeId);
+  const actual = m?.especial;
+  if (!m || actual?.type !== TIPO_UBICACION_VIVA || m.autor.toLowerCase() !== autor.toLowerCase()) return;
+  await actualizarMensaje(m.id, { especial: { ...actual, hasta: 0 } });
+}
+
+/** Las líneas de la app (PrivacidadAvanzada.kt), para que los dos digan lo mismo. */
+export const PrivacidadAvanzada = {
+  lineaMia: (activar: boolean) => activar
+    ? 'Activaste la privacidad avanzada: nadie puede exportar este chat ni capturar la pantalla.'
+    : 'Desactivaste la privacidad avanzada.',
+  lineaDe: (autor: string, activar: boolean) => activar
+    ? `@${autor} activó la privacidad avanzada: nadie puede exportar este chat ni capturar la pantalla.`
+    : `@${autor} desactivó la privacidad avanzada.`,
+  /** Si la marca `a` va después de `b`: hora mayor o, si empatan, id mayor. */
+  despuesDe: (a: { en: number; id: string }, b?: { en: number; id: string }) => !b || a.en > b.en || (a.en === b.en && a.id > b.id),
+};
+
+/**
+ * Un cambio de privacidad avanzada que llegó. Se aplica si es posterior al
+ * último aplicado (así todos terminan igual aunque lleguen cruzados); la línea
+ * se guarda igual, porque el cambio pasó aunque otro lo haya pisado.
+ */
+async function recibirPrivacidad(e: Extract<Bajada, { type: 'entrega' }>, id: string, activar: boolean, esMio: boolean): Promise<void> {
+  if (!estado.conversaciones.some((c) => c.id === e.conversacionId)) await sincronizarConversaciones().catch(() => undefined);
+  const c = estado.conversaciones.find((x) => x.id === e.conversacionId);
+  if (!c) return;
+  const marca = { en: e.creadoEn, id };
+  if (PrivacidadAvanzada.despuesDe(marca, c.privacidadMarca)) {
+    await publicarConversaciones(estado.conversaciones.map((x) => (x.id === c.id ? { ...x, privacidadAvanzada: activar, privacidadMarca: marca } : x)));
+  }
+  // Sin aviso ni "no leído": lo que cambia se ve al abrir el chat.
+  await guardarMensaje({
+    id, conversacionId: c.id, autor: e.origenUsername, esMio, sistema: true, leidoPorMi: true,
+    texto: esMio ? PrivacidadAvanzada.lineaMia(activar) : PrivacidadAvanzada.lineaDe(e.origenUsername, activar),
+    creadoEn: e.creadoEn, estado: 'entregado',
+  });
+}
+
+/** Encola una carga con estructura como un mensaje más: hereda cola, reintento y permiso. */
+async function encolarEspecial(conversacionId: string, carga: CargaEspecial): Promise<string> {
+  const s = estado.sesion;
+  if (!s) throw new Error('Sin sesión.');
+  const id = nuevoId();
+  await guardarMensaje({
+    id, conversacionId, autor: s.username, esMio: true, texto: resumenEspecial(carga), especial: carga,
+    clase: claseDeCarga(carga), creadoEn: siguienteHora(conversacionId), estado: 'pendiente', leidoPorMi: true,
+  });
+  pedirDespacho();
+  return id;
+}
+
+/**
+ * Manda una ubicación de UNA vez. `conMapa` es el permiso de quien la manda
+ * para que del otro lado se pidan baldosas a un tercero: por defecto, no. Si
+ * contesta un pedido, lo marca contestado (solo aquí: no viaja).
+ */
+export async function enviarUbicacion(
+  conversacionId: string, lat: number, lon: number, precisionM: number, etiqueta: string, conMapa: boolean, pedidoId?: string,
+): Promise<void> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    throw new Error('Esa posición no es válida.');
+  }
+  await encolarEspecial(conversacionId, ubicacion(lat, lon, precisionM, etiqueta.trim().slice(0, 80), conMapa));
+  const pedido = pedidoId ? porId.get(pedidoId) : undefined;
+  if (pedido?.pedidoUbicacion && !pedido.esMio) {
+    await actualizarMensaje(pedido.id, { pedidoUbicacion: { contestadoEn: Date.now() } });
+  }
+}
+
+/** Si en este chat se ofrece pedir la ubicación: solo en directas (PedidosUbicacion.sePuedePedir). */
+export const sePuedePedirUbicacion = (c: ConversacionResumen) => c.tipo === 'directa' && !c.esSolicitud;
+
+/** "¿Me compartes tu ubicación?": un texto con tarjeta. El servidor ve un texto más. */
+export async function pedirUbicacion(conversacionId: string): Promise<void> {
+  const s = estado.sesion;
+  const c = estado.conversaciones.find((x) => x.id === conversacionId);
+  if (!s || !c) return;
+  if (!sePuedePedirUbicacion(c)) throw new Error('Solo se puede pedir la ubicación en un chat directo.');
+  await guardarMensaje({
+    id: nuevoId(), conversacionId, autor: s.username, esMio: true, texto: TEXTO_PEDIDO_UBICACION,
+    pedidoUbicacion: { contestadoEn: 0 }, creadoEn: siguienteHora(conversacionId), estado: 'pendiente', leidoPorMi: true,
+  });
+  pedirDespacho();
+}
+
+/**
+ * Lo mismo que decide la app al armar la hoja de adjuntar. Es cortesía: el
+ * permiso real lo comprueba el servidor al registrar (403 si no). Encuestas:
+ * cualquiera que escriba, menos en canales. Eventos: jerarquía 50 (moderador).
+ */
+export const puedeCrearEncuesta = (c: ConversacionResumen) => c.tipo !== 'canal' && !c.esSolicitud;
+export const puedeCrearEvento = (c: ConversacionResumen) => c.tipo !== 'canal' && !c.esSolicitud && (c.miJerarquia ?? 0) >= 50;
+
+/** Crea una encuesta. Las opciones se limpian aquí, como en la app: vacías y repetidas romperían el recuento. */
+export async function crearEncuesta(conversacionId: string, pregunta: string, opciones: string[], multiple: boolean, cierraEn = 0): Promise<void> {
+  const limpias = [...new Set(opciones.map((o) => o.trim()).filter((o) => o))];
+  if (limpias.length < 2 || limpias.length > TopesConsulta.OPCIONES) {
+    throw new Error(`Una encuesta necesita entre 2 y ${TopesConsulta.OPCIONES} opciones distintas.`);
+  }
+  if (!pregunta.trim()) throw new Error('La encuesta necesita una pregunta.');
+  if (cierraEn && cierraEn <= Date.now()) throw new Error('El cierre tiene que ser en el futuro.');
+  await encolarEspecial(conversacionId, encuesta(pregunta.trim().slice(0, 200), limpias.map((o) => o.slice(0, 100)), multiple, cierraEn));
+}
+
+export async function crearEvento(conversacionId: string, titulo: string, cuandoMs: number, lugar: string, nota: string): Promise<void> {
+  if (!titulo.trim()) throw new Error('El evento necesita un título.');
+  if (!Number.isFinite(cuandoMs) || cuandoMs <= 0) throw new Error('Elige cuándo es.');
+  await encolarEspecial(conversacionId, evento(titulo.trim().slice(0, 120), cuandoMs, lugar.trim().slice(0, 120), nota.trim().slice(0, 280)));
+}
+
+/**
+ * Vota, o retira el voto con una lista vacía. El voto propio se guarda ANTES
+ * de mandarlo (la barra se mueve ya) y sale por la cola como un sobre oculto.
+ */
+export async function votar(m: Mensaje, opciones: number[]): Promise<void> {
+  const s = estado.sesion;
+  if (!s || (m.especial?.type !== TIPO_ENCUESTA && m.especial?.type !== TIPO_EVENTO)) return;
+  await guardarVoto({ consultaId: m.id, votante: s.username, opciones, creadoEn: ahora(), conversacionId: m.conversacionId });
+  await guardarMensaje({
+    id: nuevoId(), conversacionId: m.conversacionId, autor: s.username, esMio: true, texto: '', oculto: true,
+    voto: voto(m.id, opciones), clase: ClaseContenido.VOTO, creadoEn: siguienteHora(m.conversacionId), estado: 'pendiente', leidoPorMi: true,
+  });
+  pedirDespacho();
 }
 
 // --- señalizacion de llamadas (modulo K): lo usa llamadas.ts ---
@@ -1420,6 +1698,8 @@ export async function cifrarHistoriaPara(ds: Destino[], carga: Carga): Promise<C
 export const sesionActual = () => estado.sesion;
 
 function cargaDe(m: Mensaje): Carga {
+  if (m.voto) return m.voto;
+  if (m.especial) return m.especial;
   const a = m.adjunto;
   if (a?.adjuntoId && a.clave && a.nonce) {
     return adjunto({
@@ -1432,13 +1712,19 @@ function cargaDe(m: Mensaje): Carga {
   // Responder a un estado: el mensaje cita la historia (el autor ve a qué
   // contesta). Reutiliza el mismo sobre que un texto normal.
   if (m.citaHistoria) base.historia = m.citaHistoria;
+  // Al final del objeto: en Kotlin es el último campo y, como es
+  // EncodeDefault(NEVER), solo se escribe si está. Sale siempre en 0.
+  if (m.pedidoUbicacion) base.pedidoUbicacion = { contestadoEn: 0 };
   return base;
 }
 
 async function despacharUno(m: Mensaje): Promise<void> {
   await pedir('POST', '/v1/mensajes', {
     mensajeId: m.id, conversacionId: m.conversacionId, respondeA: m.cita?.id ?? null, menciones: mencionesEn(m.texto),
-    reenviadoDe: null, adjuntoId: m.adjunto?.adjuntoId ?? null, clase: '',
+    reenviadoDe: null, adjuntoId: m.adjunto?.adjuntoId ?? null,
+    // Aquí el servidor comprueba `encuesta.crear` y `evento.crear`: sin
+    // permiso responde 403 y el mensaje queda fallido con su motivo.
+    clase: m.clase ?? ClaseContenido.TEXTO,
   });
   const r = await cifrarYMandar(m.conversacionId, m.id, cargaDe(m), m.creadoEn);
   if (r === 'sin-claves') {
@@ -1503,7 +1789,10 @@ async function cifrarYMandar(conversacionId: string, sobreId: string, carga: Car
 async function confirmarEnvio(sobreId: string, sinCopia: string[]): Promise<void> {
   const v = enVuelo.get(sobreId);
   enVuelo.delete(sobreId);
-  await actualizarMensaje(sobreId, { estado: 'enviado' });
+  // Un voto ya salido no tiene nada más que esperar: no se guarda para siempre.
+  const oculto = porId.get(sobreId);
+  if (oculto?.oculto) await quitarMensaje(oculto);
+  else await actualizarMensaje(sobreId, { estado: 'enviado' });
   if (sinCopia.length) {
     // DIFERENCIA con la app: no se reenvía el mensaje entero (puede ser un
     // aparato sin claves, y eso daría un bucle). Se refrescan los destinos

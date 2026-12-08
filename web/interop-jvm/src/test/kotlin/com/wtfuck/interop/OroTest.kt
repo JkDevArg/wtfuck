@@ -5,6 +5,7 @@ import com.wtfuck.protocol.CodigoRecuperacion
 import com.wtfuck.protocol.MensajeHistorico
 import com.wtfuck.protocol.Relleno
 import com.wtfuck.protocol.mencionesEn
+import com.wtfuck.protocol.paraLaRed
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -123,5 +124,42 @@ class OroTest {
 
         val claro = Relleno.poner(json.encodeToString(Carga.serializer(), Carga.Texto(cuerpo = "hola")).toByteArray())
         escribir("texto-rellenado.b64", Base64.getEncoder().encodeToString(claro))
+
+        // Contenido especial: ubicacion, en vivo, contacto, encuesta, evento,
+        // voto, pedido de ubicacion, llamada programada y privacidad avanzada.
+        // Coordenadas NO enteras a proposito: un Double entero sale "1.0" en
+        // Kotlin y "1" en JS (los dos se leen bien, pero no son iguales byte a
+        // byte, y aqui se compara byte a byte).
+        val especiales = linkedMapOf<String, Carga>(
+            "ubicacion" to Carga.Ubicacion(lat = -12.046374, lon = -77.042793, precisionM = 15, etiqueta = "Plaza de Armas"),
+            "ubicacionConMapa" to Carga.Ubicacion(lat = -12.119123, lon = -77.034912, precisionM = 8, conMapa = true),
+            "vivo" to Carga.UbicacionEnVivo(
+                mensajeId = "0199aaaa-bbbb-7ccc-8ddd-000000000001", lat = -12.05, lon = -77.04, precisionM = 20,
+                hasta = 1_790_000_000_000, secuencia = 3, recibidaEn = 1_789_999_000_000, conMapa = true,
+                estela = listOf(com.wtfuck.protocol.PuntoEstela(-12.04, -77.03, 1_789_998_000_000)),
+            ).paraLaRed(),
+            "vivoFin" to Carga.UbicacionEnVivoFin("0199aaaa-bbbb-7ccc-8ddd-000000000001"),
+            "contacto" to Carga.Contacto(username = "ana_prueba", nombre = "Ana Prueba"),
+            "encuesta" to Carga.Encuesta("¿Dónde almorzamos?", listOf("Chifa", "Pollería", "Menú"), multiple = true, cierraEn = 1_790_000_000_000),
+            "encuestaSimple" to Carga.Encuesta("¿Sí o no?", listOf("Sí", "No")),
+            "evento" to Carga.Evento("Reunión de equipo", 1_790_000_000_000, lugar = "Sala 3", nota = "Traer laptop"),
+            "eventoSolo" to Carga.Evento("Pichanga", 1_790_000_000_000),
+            "voto" to Carga.Voto("0199aaaa-bbbb-7ccc-8ddd-000000000002", listOf(0, 2)),
+            "votoRetirado" to Carga.Voto("0199aaaa-bbbb-7ccc-8ddd-000000000002"),
+            // PedidosUbicacion.TEXTO vive en la app (no en el contrato): se copia aqui.
+            "pedido" to Carga.Texto(cuerpo = "📍 ¿Me compartes tu ubicación?", pedidoUbicacion = com.wtfuck.protocol.PedidoUbicacion()),
+            "llamada" to Carga.Texto(
+                cuerpo = "📅 Llamada programada",
+                llamadaProgramada = com.wtfuck.protocol.LlamadaProgramada("Revisión semanal", 1_790_000_000_000, conVideo = true),
+            ),
+            "privacidad" to Carga.Texto(cuerpo = "Activó la privacidad avanzada", privacidadAvanzada = true),
+        )
+        escribir(
+            "especiales.json",
+            json.encodeToString(
+                kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer()),
+                especiales.mapValues { (_, c) -> json.encodeToString(Carga.serializer(), c) },
+            ),
+        )
     }
 }
