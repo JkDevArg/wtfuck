@@ -795,6 +795,7 @@ private fun VideoPropio(track: org.webrtc.VideoTrack?) {
             VistaVideo(
                 track = track,
                 espejo = true,
+                encima = true,
                 modifier = Modifier
                     .offset { IntOffset(donde.x.roundToInt(), donde.y.roundToInt()) }
                     .size(width = ancho, height = alto)
@@ -1176,6 +1177,18 @@ private fun VistaVideo(
      * compartida es quitarle lo que se vino a mirar.
      */
     completo: Boolean = false,
+    /**
+     * `true` para la que flota sobre otra (el video propio).
+     *
+     * Un `SurfaceView` no se dibuja en la ventana sino en una superficie
+     * aparte, detras de ella, y dos de esas superficies quedan a la misma
+     * profundidad: cual tapa a cual no lo decide el orden de Compose sino el
+     * sistema, y en la practica la grande tapaba a la chica. El video propio
+     * no se veia nunca; con la camara del otro apagada quedaba la pantalla
+     * negra. `setZOrderMediaOverlay` la sube un escalon —sigue debajo de los
+     * botones— y tiene que ir antes de que la vista se monte.
+     */
+    encima: Boolean = false,
 ) {
     val egl = FabricaWebRtc.egl ?: return
     var vista by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
@@ -1184,6 +1197,7 @@ private fun VistaVideo(
         modifier = modifier,
         factory = { ctx ->
             SurfaceViewRenderer(ctx).apply {
+                setZOrderMediaOverlay(encima)
                 init(egl, null)
                 setScalingType(
                     if (completo) RendererCommon.ScalingType.SCALE_ASPECT_FIT
