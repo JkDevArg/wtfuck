@@ -1,6 +1,7 @@
 package com.wtfuck.app.ui
 
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Shield
@@ -377,6 +378,12 @@ private fun ChatAbierto(
     }
     /** El menu de la pulsacion larga en el boton de enviar. */
     var menuEnviar by remember { mutableStateOf(false) }
+    /**
+     * Lo escrito al pedir "Traducir antes de enviar"; null = hoja cerrada.
+     * No se ofrece al editar: el menu de envio ya no aparece entonces, y
+     * cambiarle el idioma a un mensaje que el otro ya leyo es otro mensaje.
+     */
+    var traducirAntes by remember { mutableStateOf<String?>(null) }
     /** Eligiendo a que hora sale lo escrito. Ver `Programados`. */
     var eligiendoMomento by remember { mutableStateOf(false) }
     var hojaProgramados by remember { mutableStateOf(false) }
@@ -1476,8 +1483,9 @@ private fun ChatAbierto(
                     // que ya conoce cualquiera que use un mensajero: el mismo
                     // lugar sirve para las dos cosas y nunca esta apagado.
                     val hayTexto = texto.text.isNotBlank()
-                    fun enviar(silencioso: Boolean) {
-                        val t = texto.text
+                    // `t` lo cambia "Traducir antes de enviar": sale la version
+                    // elegida, pero por este mismo camino (cita, vista previa).
+                    fun enviar(silencioso: Boolean, t: String = texto.text) {
                         val cita = respondiendoA
                         val edit = editando
                         // Solo si el enlace sigue en el texto: si se borro,
@@ -1549,6 +1557,33 @@ private fun ChatAbierto(
                                 },
                                 leadingIcon = { Icon(Icons.Filled.Schedule, null, tint = Cian) },
                                 onClick = { menuEnviar = false; eligiendoMomento = true },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Traducir antes de enviar", color = TextoPrimario)
+                                        Text(
+                                            "En tu teléfono, sin internet",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextoTerciario,
+                                        )
+                                    }
+                                },
+                                leadingIcon = { Icon(Icons.Filled.Translate, null, tint = Cian) },
+                                onClick = { menuEnviar = false; traducirAntes = texto.text },
+                            )
+                        }
+                        // Ver `TraducirAntesDeEnviarHoja`. Aqui y no fuera del
+                        // Scaffold porque usa `enviar`: lo elegido sale por el
+                        // mismo camino que lo escrito.
+                        traducirAntes?.let { original ->
+                            HojaTraducirAntesDeEnviar(
+                                conversacionId = conversacionId,
+                                original = original,
+                                sugerirIdiomaVisto = chat?.tipo == "directa",
+                                onEnviar = { t -> traducirAntes = null; enviar(silencioso = false, t = t) },
+                                onAlCampo = { t -> traducirAntes = null; texto = TextFieldValue(t, TextRange(t.length)) },
+                                onCerrar = { traducirAntes = null },
                             )
                         }
                     }
@@ -2242,7 +2277,11 @@ private fun ChatAbierto(
             ) ({
                 accionesDe = null
                 ambito.launch {
-                    runCatching { app.repo.traducir(m.texto) }
+                    // En directas queda anotado el idioma de la otra persona:
+                    // "Traducir antes de enviar" lo sugiere al contestarle.
+                    runCatching {
+                        app.repo.traducir(m.texto, recordarIdiomaEn = conversacionId.takeIf { chat?.tipo == "directa" })
+                    }
                         .onSuccess { traducciones[m.id] = it }
                         .onFailure { aviso = it.message }
                 }

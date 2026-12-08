@@ -259,40 +259,95 @@ object Transcriptor {
     }
 }
 
+/** Una traduccion y el idioma del que venia (etiqueta BCP 47, p. ej. "en"). */
+data class Traduccion(val texto: String, val origen: String)
+
+/** Un idioma al que el telefono sabe traducir; `listo` = ya esta en el aparato, sin bajar nada. */
+data class IdiomaDestino(val tag: String, val listo: Boolean)
+
 object Traductor {
 
     fun disponible(): Boolean = Build.VERSION.SDK_INT >= 31
+
+    private const val SIN_TRADUCTOR =
+        "Este teléfono no traduce sin internet, y wtfuck no manda tus mensajes a ningún traductor."
 
     /**
      * El texto en el idioma del telefono. Lanza [NoEnEsteTelefono] si no se
      * puede hacer sin red.
      */
-    suspend fun traducir(ctx: Context, texto: String): String {
-        if (Build.VERSION.SDK_INT < 31) {
-            throw NoEnEsteTelefono("Este teléfono no traduce sin internet, y wtfuck no manda tus mensajes a ningún traductor.")
-        }
-        return withContext(Dispatchers.IO) { traducirS(ctx, texto) }
+    suspend fun traducir(ctx: Context, texto: String): String = traducirDetectando(ctx, texto).texto
+
+    /**
+     * Como [traducir], pero dice tambien de que idioma venia. Es lo que permite
+     * sugerir ese idioma al escribirle a esa persona -ver `TraducirAntesDeEnviar`-
+     * sin volver a pasar su texto por el detector.
+     */
+    suspend fun traducirDetectando(ctx: Context, texto: String): Traduccion {
+        if (Build.VERSION.SDK_INT < 31) throw NoEnEsteTelefono(SIN_TRADUCTOR)
+        return withContext(Dispatchers.IO) { recibidoS(ctx, texto) }
     }
 
+    /**
+     * El idioma en que esta escrito un texto, adivinado en el aparato. Null si
+     * el telefono no sabe: no hay detector, o un "ok" no tiene idioma claro.
+     */
+    suspend fun idiomaDe(ctx: Context, texto: String): String? {
+        if (Build.VERSION.SDK_INT < 31) return null
+        return withContext(Dispatchers.IO) { runCatching { detectar(ctx, texto)?.toLanguageTag() }.getOrNull() }
+    }
+
+    /**
+     * A que idiomas sabe traducir el telefono desde `origen`, sin red. Incluye
+     * los que haria falta descargar (con `listo = false`): mostrarlos es la
+     * forma de decir "existe, pero tu telefono aun no lo tiene".
+     */
+    suspend fun destinos(ctx: Context, origen: String): List<IdiomaDestino> {
+        if (Build.VERSION.SDK_INT < 31) throw NoEnEsteTelefono(SIN_TRADUCTOR)
+        return withContext(Dispatchers.IO) { destinosS(ctx, origen) }
+    }
+
+    /**
+     * `texto` de `origen` a `destino`, en el telefono. Lanza [NoEnEsteTelefono]
+     * si no se puede sin red. Misma politica que [traducir]: si falta el
+     * idioma se dice donde bajarlo, pero la descarga no la dispara esta app.
+     */
+    suspend fun traducirA(ctx: Context, texto: String, origen: String, destino: String): String {
+        if (Build.VERSION.SDK_INT < 31) throw NoEnEsteTelefono(SIN_TRADUCTOR)
+        return withContext(Dispatchers.IO) { salienteS(ctx, texto, origen, destino) }
+    }
+
+    /** El nombre en español, que es el idioma de la app; no en el del telefono. */
+    private fun nombre(l: ULocale): String = l.getDisplayLanguage(ULocale("es"))
+
     @RequiresApi(31)
-    private suspend fun traducirS(ctx: Context, texto: String): String {
-        val tm = ctx.getSystemService(TranslationManager::class.java)
-            ?: throw NoEnEsteTelefono("Este teléfono no tiene traductor propio.")
-        val destino = ULocale.forLocale(Locale.getDefault())
-        // El idioma de origen tambien se adivina en el aparato.
-        val origen = ctx.getSystemService(TextClassificationManager::class.java)?.textClassifier
+    private fun detectar(ctx: Context, texto: String): ULocale? =
+        ctx.getSystemService(TextClassificationManager::class.java)?.textClassifier
             ?.detectLanguage(TextLanguage.Request.Builder(texto).build())
             ?.takeIf { it.localeHypothesisCount > 0 }?.getLocale(0)
-            ?: throw NoEnEsteTelefono("No se pudo saber en qué idioma está.")
+
+    @RequiresApi(31)
+    private fun gestor(ctx: Context): TranslationManager =
+        ctx.getSystemService(TranslationManager::class.java)
+            ?: throw NoEnEsteTelefono("Este teléfono no tiene traductor propio.")
+
+    @RequiresApi(31)
+    private fun capacidades(tm: TranslationManager): Set<TranslationCapability> =
+        tm.getOnDeviceTranslationCapabilities(TranslationSpec.DATA_FORMAT_TEXT, TranslationSpec.DATA_FORMAT_TEXT)
+
+    /** Lo recibido, al idioma del telefono. Es el comportamiento de siempre. */
+    @RequiresApi(31)
+    private suspend fun recibidoS(ctx: Context, texto: String): Traduccion {
+        val tm = gestor(ctx)
+        val destino = ULocale.forLocale(Locale.getDefault())
+        // El idioma de origen tambien se adivina en el aparato.
+        val origen = detectar(ctx, texto) ?: throw NoEnEsteTelefono("No se pudo saber en qué idioma está.")
         if (origen.language == destino.language) throw NoEnEsteTelefono("Ya está en tu idioma.")
 
-        val capacidad = tm.getOnDeviceTranslationCapabilities(
-            TranslationSpec.DATA_FORMAT_TEXT, TranslationSpec.DATA_FORMAT_TEXT,
-        ).firstOrNull {
+        val capacidad = capacidades(tm).firstOrNull {
             it.sourceSpec.locale.language == origen.language && it.targetSpec.locale.language == destino.language
         }
-        // El nombre en español, que es el idioma de la app; no en el del telefono.
-        val nombre = origen.getDisplayLanguage(ULocale("es"))
+        val nombre = nombre(origen)
         when (capacidad?.state) {
             TranslationCapability.STATE_ON_DEVICE -> Unit
             TranslationCapability.STATE_AVAILABLE_TO_DOWNLOAD, TranslationCapability.STATE_DOWNLOADING ->
@@ -302,7 +357,73 @@ object Traductor {
                 )
             else -> throw NoEnEsteTelefono("Este teléfono no traduce del $nombre sin internet.")
         }
+        return Traduccion(ejecutar(ctx, tm, capacidad, texto), origen.toLanguageTag())
+    }
 
+    @RequiresApi(31)
+    private fun destinosS(ctx: Context, origen: String): List<IdiomaDestino> {
+        val idioma = ULocale.forLanguageTag(origen).language
+        val porTag = linkedMapOf<String, IdiomaDestino>()
+        for (c in capacidades(gestor(ctx))) {
+            if (c.sourceSpec.locale.language != idioma) continue
+            val estado = c.state
+            if (estado != TranslationCapability.STATE_ON_DEVICE &&
+                estado != TranslationCapability.STATE_AVAILABLE_TO_DOWNLOAD &&
+                estado != TranslationCapability.STATE_DOWNLOADING
+            ) continue
+            val tag = c.targetSpec.locale.toLanguageTag()
+            // El mismo destino puede venir de varias variantes del origen
+            // (es, es-419...): basta con que una lo tenga listo.
+            val listo = estado == TranslationCapability.STATE_ON_DEVICE || porTag[tag]?.listo == true
+            porTag[tag] = IdiomaDestino(tag, listo)
+        }
+        return porTag.values.toList()
+    }
+
+    /** Lo que escribi, de `origen` a `destino`. Ver `TraducirAntesDeEnviar`. */
+    @RequiresApi(31)
+    private suspend fun salienteS(ctx: Context, texto: String, origen: String, destino: String): String {
+        val tm = gestor(ctx)
+        val de = ULocale.forLanguageTag(origen)
+        val a = ULocale.forLanguageTag(destino)
+        val nombre = nombre(a)
+        if (de.language == a.language) throw NoEnEsteTelefono("Ya está en $nombre.")
+        val candidatas = capacidades(tm).filter {
+            it.sourceSpec.locale.language == de.language && it.targetSpec.locale.language == a.language
+        }
+        // La variante exacta si esta lista (zh-TW no es zh-CN); si no, otra
+        // lista del mismo idioma; si no, cualquiera, para poder decir por que no.
+        val capacidad = candidatas.firstOrNull {
+            it.targetSpec.locale.toLanguageTag().equals(destino, true) &&
+                it.state == TranslationCapability.STATE_ON_DEVICE
+        }
+            ?: candidatas.firstOrNull { it.state == TranslationCapability.STATE_ON_DEVICE }
+            ?: candidatas.firstOrNull()
+        when (capacidad?.state) {
+            TranslationCapability.STATE_ON_DEVICE -> Unit
+            TranslationCapability.STATE_AVAILABLE_TO_DOWNLOAD, TranslationCapability.STATE_DOWNLOADING ->
+                throw NoEnEsteTelefono(
+                    "Para traducir al $nombre sin internet, el teléfono tiene que descargar ese idioma " +
+                        "(Ajustes del sistema → Live Translate).",
+                )
+            else -> throw NoEnEsteTelefono("Este teléfono no traduce al $nombre sin internet.")
+        }
+        return ejecutar(ctx, tm, capacidad, texto)
+    }
+
+    /**
+     * La traduccion en si, con el traductor "on device" del sistema. Solo se
+     * llega aqui con una capacidad en `STATE_ON_DEVICE`: pedirle un traductor
+     * para un idioma que falta podria hacer que el sistema lo baje por su
+     * cuenta, y esa decision es de la persona, en los ajustes del sistema.
+     */
+    @RequiresApi(31)
+    private suspend fun ejecutar(
+        ctx: Context,
+        tm: TranslationManager,
+        capacidad: TranslationCapability,
+        texto: String,
+    ): String {
         val contexto = TranslationContext.Builder(
             TranslationSpec(capacidad.sourceSpec.locale, TranslationSpec.DATA_FORMAT_TEXT),
             TranslationSpec(capacidad.targetSpec.locale, TranslationSpec.DATA_FORMAT_TEXT),
