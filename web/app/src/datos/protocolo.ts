@@ -201,6 +201,9 @@ export function texto(cuerpo: string): CargaTexto {
     silencioso: false,
     previa: null,
     baliza: null,
+    // La app lo manda siempre (encodeDefaults); la web no pone botones, pero
+    // el null va para que el JSON salga byte a byte igual que en Kotlin.
+    botones: null,
   };
 }
 
