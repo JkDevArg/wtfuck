@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
-  aBytes, adjunto, b64, deBytes, edicion, esAdjunto, esConClave, esHistorial, esTexto, mencionesEn, quitarRelleno,
-  rellenar, respuesta, texto, TIPO_CON_CLAVE,
+  aBytes, adjunto, b64, ClaseContenido, claseDe, contacto, deBytes, edicion, encuesta, esAdjunto, esConClave, esContacto,
+  esEncuesta, esEvento, esHistorial, esTexto, esUbicacion, esUbicacionViva, esUbicacionVivaFin, esVoto, evento, mencionesEn,
+  pedidoUbicacion, quitarRelleno, rellenar, respuesta, texto, TEXTO_PEDIDO_UBICACION, TIPO_CON_CLAVE, ubicacion, voto,
 } from './protocolo';
+import { llamadaSegura, normalizarEspecial, opcionesDeVoto } from './contenidoSeguro';
 
 const oro = (n: string) => readFileSync(join(__dirname, 'oro', n), 'utf8').trim();
 
@@ -75,4 +77,76 @@ describe('Relleno, igual que Relleno.kt', () => {
 test('menciones, igual que mencionesEn de Kotlin', () => {
   const t = 'Hola @Ana y @beto_2, y @ana otra vez; @no y @x_muy_largo_mas_de_veinticuatro_caracteres';
   expect(mencionesEn(t)).toEqual(JSON.parse(oro('menciones.json')));
+});
+
+describe('contenido especial, igual que Kotlin', () => {
+  const k: Record<string, string> = JSON.parse(oro('especiales.json'));
+  const leer = (n: string) => deBytes(new TextEncoder().encode(k[n]));
+
+  test('lo que la web manda sale byte a byte como en la app', () => {
+    expect(JSON.stringify(ubicacion(-12.046374, -77.042793, 15, 'Plaza de Armas'))).toBe(k.ubicacion);
+    expect(JSON.stringify(ubicacion(-12.119123, -77.034912, 8.4, '', true))).toBe(k.ubicacionConMapa);
+    expect(JSON.stringify(contacto('ana_prueba', 'Ana Prueba'))).toBe(k.contacto);
+    expect(JSON.stringify(encuesta('¿Dónde almorzamos?', ['Chifa', 'Pollería', 'Menú'], true, 1_790_000_000_000))).toBe(k.encuesta);
+    expect(JSON.stringify(encuesta('¿Sí o no?', ['Sí', 'No']))).toBe(k.encuestaSimple);
+    expect(JSON.stringify(evento('Reunión de equipo', 1_790_000_000_000, 'Sala 3', 'Traer laptop'))).toBe(k.evento);
+    expect(JSON.stringify(evento('Pichanga', 1_790_000_000_000))).toBe(k.eventoSolo);
+    expect(JSON.stringify(voto('0199aaaa-bbbb-7ccc-8ddd-000000000002', [0, 2]))).toBe(k.voto);
+    expect(JSON.stringify(voto('0199aaaa-bbbb-7ccc-8ddd-000000000002', []))).toBe(k.votoRetirado);
+    expect(JSON.stringify(pedidoUbicacion())).toBe(k.pedido);
+  });
+
+  test('lo que manda la app se lee, se valida y se declara con la clase correcta', () => {
+    const casos: [string, (c: ReturnType<typeof leer>) => boolean, string][] = [
+      ['ubicacion', esUbicacion, ClaseContenido.UBICACION],
+      ['ubicacionConMapa', esUbicacion, ClaseContenido.UBICACION],
+      ['vivo', esUbicacionViva, ClaseContenido.UBICACION_VIVA],
+      ['contacto', esContacto, ClaseContenido.CONTACTO],
+      ['encuesta', esEncuesta, ClaseContenido.ENCUESTA],
+      ['encuestaSimple', esEncuesta, ClaseContenido.ENCUESTA],
+      ['evento', esEvento, ClaseContenido.EVENTO],
+      ['eventoSolo', esEvento, ClaseContenido.EVENTO],
+    ];
+    for (const [n, guarda, clase] of casos) {
+      const c = leer(n);
+      expect(guarda(c), n).toBe(true);
+      expect(claseDe(c), n).toBe(clase);
+      expect(normalizarEspecial(c), n).not.toBeNull();
+    }
+    const fin = leer('vivoFin');
+    expect(esUbicacionVivaFin(fin) && fin.mensajeId).toBe('0199aaaa-bbbb-7ccc-8ddd-000000000001');
+    expect(claseDe(fin)).toBe(ClaseContenido.UBICACION_VIVA_FIN);
+    const v = leer('voto');
+    expect(esVoto(v) && opcionesDeVoto(v.opciones)).toEqual([0, 2]);
+    expect(claseDe(v)).toBe(ClaseContenido.VOTO);
+    const r = leer('votoRetirado');
+    expect(esVoto(r) && opcionesDeVoto(r.opciones)).toEqual([]);
+  });
+
+  test('los extras de un texto: pedido, llamada programada y privacidad avanzada', () => {
+    const p = leer('pedido');
+    expect(esTexto(p) && p.cuerpo).toBe(TEXTO_PEDIDO_UBICACION);
+    expect(esTexto(p) && p.pedidoUbicacion).toEqual({ contestadoEn: 0 });
+    expect(claseDe(p)).toBe(ClaseContenido.TEXTO);
+    const l = leer('llamada');
+    expect(esTexto(l) && llamadaSegura(l.llamadaProgramada)).toEqual({ titulo: 'Revisión semanal', cuandoMs: 1_790_000_000_000, conVideo: true });
+    const s = leer('privacidad');
+    expect(esTexto(s) && s.privacidadAvanzada).toBe(true);
+  });
+
+  test('en vivo: recibidaEn y estela no viajan, y si llegan se pisan', () => {
+    const c = leer('vivo');
+    expect(esUbicacionViva(c) && [c.hasta, c.secuencia, c.conMapa]).toEqual([1_790_000_000_000, 3, true]);
+    const trucada = JSON.parse(k.vivo);
+    trucada.recibidaEn = 99;
+    trucada.estela = [{ lat: 1.5, lon: 2.5, en: 3 }];
+    const n = normalizarEspecial(trucada);
+    expect(n && esUbicacionViva(n) && [n.recibidaEn, n.estela.length]).toEqual([0, 0]);
+  });
+
+  test('la precisión siempre sale entera: un Int de Kotlin no lee "15.5"', () => {
+    expect(ubicacion(1.5, 2.5, 15.5).precisionM).toBe(16);
+    expect(ubicacion(1.5, 2.5, -3).precisionM).toBe(0);
+    expect(ubicacion(1.5, 2.5, Number.NaN).precisionM).toBe(0);
+  });
 });
