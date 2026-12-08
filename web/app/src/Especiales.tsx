@@ -31,7 +31,9 @@ function useAhora(cadaMs: number, activo = true): number {
     const t = setInterval(() => setAhora(Date.now()), cadaMs);
     return () => clearInterval(t);
   }, [cadaMs, activo]);
-  return ahora;
+  // Si la tarjeta se vuelve a dibujar por otra razón (llegó una actualización),
+  // que no use la hora vieja del último tic: diría "quedan 16 min" con 15.
+  return Math.max(ahora, Date.now());
 }
 
 /** "dd/mm/aa hh:mm", como `fechaLarga` de la app. */
