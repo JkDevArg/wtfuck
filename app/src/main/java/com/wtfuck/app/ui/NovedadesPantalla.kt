@@ -98,6 +98,11 @@ object Novedades {
                 Cambio(TipoCambio.NUEVO, "Pedir la ubicación: en un chat, Adjuntar → Ubicación → \"Pedir su ubicación\". A la otra persona le llega un mensaje con el botón \"Compartir mi ubicación\", que abre la misma hoja de siempre (una vez o en tiempo real)."),
                 Cambio(TipoCambio.SEGURIDAD, "Pedir no comparte nada solo: la ubicación sale únicamente si quien la recibe toca enviar. El pedido viaja cifrado como cualquier mensaje."),
                 Cambio(TipoCambio.MEJORA, "\"Editar\" ya no aparece en mensajes que son tarjetas (ubicación, encuesta, llamada programada): ahí editar no cambiaba nada de lo que se veía."),
+                Cambio(TipoCambio.NUEVO, "Clave de usuario, en Privacidad: si la activas, quien todavía no tiene un chat contigo necesita tu clave (4 a 6 letras o números) para escribirte buscándote por tu usuario. Tus chats de siempre y tu enlace de contacto no cambian. Al abrir un chat con alguien que la usa, la app te la pide."),
+                Cambio(TipoCambio.SEGURIDAD, "La clave se guarda en el servidor solo como huella, nunca en claro, y adivinarla tiene un límite de intentos por día. No abre nada que tu privacidad ya cierre."),
+                Cambio(TipoCambio.NUEVO, "Traducir antes de enviar: mantén pulsado el botón de enviar, elige el idioma, revisa o corrige la traducción y decide si mandas esa o tu original. Se hace en tu teléfono, nunca en internet, y recuerda el idioma de cada chat. Depende de que tu teléfono tenga ese idioma descargado."),
+                Cambio(TipoCambio.NUEVO, "Estados arriba de tus chats: cuando tus contactos publican un estado, aparece una barra de anillos arriba de la lista; lo que no viste va primero. Si prefieres solo chats, apágala en Perfil → Apariencia; los estados siguen en Social."),
+                Cambio(TipoCambio.NUEVO, "Borradores de estados: si empiezas un estado y sales sin publicar, puedes guardarlo. Queda solo en este teléfono y se borra solo a los 7 días; la próxima vez que abras el editor lo retomas o lo descartas."),
             ),
         ),
         NotasVersion(
