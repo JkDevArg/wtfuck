@@ -2363,6 +2363,28 @@ class Repositorio(
     suspend fun esContacto(username: String): Boolean =
         runCatching { dao.aliasDe(username.lowercase()) != null }.getOrDefault(true)
 
+    /**
+     * Quienes de esta llamada no estan en mis contactos: si hay alguno, antes
+     * de compartir la pantalla se avisa. Ver [AvisoPantalla]. Ante un error
+     * de la base, nadie: igual que [esContacto], no se acusa sin datos.
+     */
+    suspend fun desconocidosEnLlamada(e: EstadoLlamada): List<String> {
+        val candidatos = buildSet {
+            if (e.grupo.isBlank()) add(e.conQuien.lowercase())
+            e.participantes.values.forEach { add(it.lowercase()) }
+            e.estadoDe.keys.forEach { add(it.lowercase()) }
+        }
+        val contactos = candidatos.filter { esContacto(it) }.toSet()
+        return AvisoPantalla.desconocidos(
+            conQuien = e.conQuien,
+            esGrupo = e.grupo.isNotBlank(),
+            participantes = e.participantes.values,
+            estadoDe = e.estadoDe,
+            yo = sesion.username.orEmpty(),
+            esContacto = { it in contactos },
+        )
+    }
+
     suspend fun contextoDesconocido(convId: String): ContextoDesconocido? = runCatching {
         val conv = dao.conversacion(convId) ?: return@runCatching null
         val otro = conv.nombre.lowercase()

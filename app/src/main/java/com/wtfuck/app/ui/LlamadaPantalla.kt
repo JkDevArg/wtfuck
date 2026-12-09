@@ -50,6 +50,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 import com.wtfuck.app.WtfuckApp
+import com.wtfuck.app.datos.AvisoPantalla
 import com.wtfuck.app.datos.CandidatoLlamada
 import androidx.compose.foundation.lazy.items
 import com.wtfuck.app.datos.ApiCliente
@@ -122,6 +123,9 @@ fun CapaLlamada() {
      */
     var anadiendo by remember { mutableStateOf(false) }
     var avisoAnadir by remember { mutableStateOf<String?>(null) }
+    // Quienes de la llamada no son contactos, mientras se pregunta si
+    // compartir la pantalla igual. Ver `AvisoPantalla`.
+    var avisoPantalla by remember { mutableStateOf<List<String>?>(null) }
 
     val fotoDeLlamada by produceState<String?>(null, estado?.conversacionId, estado?.grupo) {
         val conv = estado?.conversacionId
@@ -541,9 +545,18 @@ fun CapaLlamada() {
                                 // elección ni puede influir en ella, y así
                                 // tiene que ser — es el único punto en el que
                                 // la persona autoriza que se lea su pantalla.
-                                pedirPantalla.launch(
-                                    proyector.createScreenCaptureIntent(),
-                                )
+                                //
+                                // Antes, si hay alguien que no es contacto,
+                                // se avisa: el sistema pregunta QUÉ
+                                // compartir, no CON QUIÉN.
+                                ambito.launch {
+                                    val desconocidos = app.repo.desconocidosEnLlamada(e)
+                                    if (desconocidos.isEmpty()) {
+                                        pedirPantalla.launch(proyector.createScreenCaptureIntent())
+                                    } else {
+                                        avisoPantalla = desconocidos
+                                    }
+                                }
                             }
                         },
                         onColgar = { ambito.launch { servicio.colgar() } },
@@ -615,6 +628,36 @@ fun CapaLlamada() {
                         }
                     }
                 }
+            },
+        )
+    }
+
+    avisoPantalla?.let { desconocidos ->
+        AlertDialog(
+            onDismissRequest = { avisoPantalla = null },
+            containerColor = BgElev,
+            title = { Text("¿Compartir tu pantalla?", color = TextoPrimario) },
+            text = {
+                Column {
+                    Text(AvisoPantalla.quienes(desconocidos), color = Coral, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(AvisoPantalla.EXPLICACION, color = TextoSecundario)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Compártela solo si sabes quién es.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextoTerciario,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { avisoPantalla = null }) { Text("No compartir", color = Cian) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    avisoPantalla = null
+                    pedirPantalla.launch(proyector.createScreenCaptureIntent())
+                }) { Text("Compartir igual", color = Coral) }
             },
         )
     }
