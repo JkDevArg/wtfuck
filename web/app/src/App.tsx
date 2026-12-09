@@ -195,6 +195,7 @@ function Principal() {
   const [nuevo, setNuevo] = useState(false);
   const [filtro, setFiltro] = useState('');
   const [tab, setTab] = useState<'todos' | 'noleidos' | 'grupos'>('todos');
+  const [menuLista, setMenuLista] = useState(false);
   const [verPerfil, setVerPerfil] = useState(false);
   const [verNovedades, setVerNovedades] = useState(false);
   const [verOpinion, setVerOpinion] = useState(false);
@@ -208,6 +209,7 @@ function Principal() {
   const pasaTab = (c: Conversacion) =>
     tab === 'todos' ? true : tab === 'noleidos' ? c.noLeidos > 0 : c.tipo === 'grupo' || c.tipo === 'canal';
   const noLeidosTotal = e.conversaciones.filter((c) => !c.esSolicitud && c.noLeidos > 0).length;
+  const gruposTotal = e.conversaciones.filter((c) => !c.esSolicitud && (c.tipo === 'grupo' || c.tipo === 'canal')).length;
   const chats = e.conversaciones.filter((c) => !c.esSolicitud && coincide(c) && pasaTab(c));
 
   async function desvincular() {
@@ -233,15 +235,33 @@ function Principal() {
   return (
     <div className={`principal ${abierta ? 'con-chat' : ''}`}>
       <aside className="lista">
-        <header>
-          <span className="marca">wtfuck</span>
-          <span className={`conexion ${e.conexion}`}>{TEXTO_CONEXION[e.conexion]}</span>
+        {/* Cabecera de cristal: tu foto y el menú en botones redondos y
+            translúcidos a los lados, la marca centrada con el estado de la
+            conexión debajo. Sin color propio ni raya: la cabecera y la lista
+            son una sola superficie, igual que en la app. */}
+        <header className="cabeza-lista">
+          <button className="cristal" onClick={() => setVerPerfil(true)} title={`@${e.sesion!.username} · ${e.sesion!.etiqueta}`} aria-label="Tu perfil y ajustes">
+            <span className="avatar chico">{(e.sesion!.username).slice(0, 2).toUpperCase()}</span>
+          </button>
+          <div className="titulo-lista">
+            <span className="marca">wtfuck</span>
+            <span className={`conexion ${e.conexion}`}>{TEXTO_CONEXION[e.conexion]}</span>
+          </div>
+          <div className="menu-lista">
+            <button className="cristal" onClick={() => setMenuLista((v) => !v)} aria-label="Más opciones" aria-haspopup="menu" aria-expanded={menuLista}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+            </button>
+            {menuLista && (
+              <>
+                <div className="velo-menu" onClick={() => setMenuLista(false)} />
+                <div className="menu-msj menu-cabeza" role="menu">
+                  <button className="menu-it" role="menuitem" onClick={() => { setMenuLista(false); setDescubrir(true); }}>Descubrir canales</button>
+                  <button className="menu-it" role="menuitem" onClick={() => { setMenuLista(false); setInvitar(true); }}>Invitar a alguien</button>
+                </div>
+              </>
+            )}
+          </div>
         </header>
-        <button className="yo" onClick={() => setVerPerfil(true)} title="Tu perfil y ajustes">
-          <span className="avatar chico">{(e.sesion!.username).slice(0, 2).toUpperCase()}</span>
-          <span className="yo-texto">@{e.sesion!.username} · {e.sesion!.etiqueta}</span>
-          <span className="yo-mas">›</span>
-        </button>
         <div className="buscador">
           <svg viewBox="0 0 24 24" aria-hidden="true" className="lupa">
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -255,19 +275,19 @@ function Principal() {
           />
           {filtro && <button className="limpiar" onClick={() => setFiltro('')} aria-label="Limpiar búsqueda">×</button>}
         </div>
+        {/* Filtros en píldora, con el número aparte en un globo: así se sabe
+            si vale la pena tocarlo antes de tocarlo. */}
         <div className="tabs-chats" role="tablist">
           <button role="tab" aria-selected={tab === 'todos'} className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Todos</button>
           <button role="tab" aria-selected={tab === 'noleidos'} className={tab === 'noleidos' ? 'on' : ''} onClick={() => setTab('noleidos')}>
-            No leídos{noLeidosTotal > 0 ? ` ${noLeidosTotal}` : ''}
+            No leídos{noLeidosTotal > 0 && <span className="cuenta">{noLeidosTotal > 99 ? '99+' : noLeidosTotal}</span>}
           </button>
-          <button role="tab" aria-selected={tab === 'grupos'} className={tab === 'grupos' ? 'on' : ''} onClick={() => setTab('grupos')}>Grupos</button>
+          <button role="tab" aria-selected={tab === 'grupos'} className={tab === 'grupos' ? 'on' : ''} onClick={() => setTab('grupos')}>
+            Grupos{gruposTotal > 0 && <span className="cuenta">{gruposTotal > 99 ? '99+' : gruposTotal}</span>}
+          </button>
         </div>
         <Avisos />
         <button className="nuevo" onClick={() => setNuevo(true)}>Nuevo chat</button>
-        <div className="avisos">
-          <button className="enlace cian" onClick={() => setDescubrir(true)}>Descubrir canales</button>
-          <button className="enlace cian" onClick={() => setInvitar(true)}>Invitar a alguien</button>
-        </div>
         {!!solicitudes.length && (
           <>
             <h2 className="seccion">Solicitudes de mensaje ({solicitudes.length})</h2>
@@ -283,7 +303,7 @@ function Principal() {
           ))}
           {!chats.length && (
             <li className="vacio">
-              {q ? 'Nada coincide con la búsqueda.' : tab === 'noleidos' ? 'No tenés chats sin leer.' : tab === 'grupos' ? 'No estás en ningún grupo ni canal.' : 'Todavía no hay chats.'}
+              {q ? 'Nada coincide con la búsqueda.' : tab === 'noleidos' ? 'No tienes chats sin leer.' : tab === 'grupos' ? 'No estás en ningún grupo ni canal.' : 'Todavía no hay chats.'}
             </li>
           )}
         </ul>

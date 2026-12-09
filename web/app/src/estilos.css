@@ -101,15 +101,25 @@ form button[type=submit], .escribir button {
 /* --- Principal -------------------------------------------------------- */
 .principal { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
 .lista { border-right: 1px solid var(--borde); display: flex; flex-direction: column; min-height: 0; background: var(--superficie); }
-.lista header { display: flex; align-items: baseline; justify-content: space-between; padding: 16px 16px 6px; gap: 8px; }
-.lista header .marca { font-size: 22px; }
-.conexion { font-size: 12px; color: var(--terciario); text-align: right; }
+/* Cabecera de cristal: botón redondo a cada lado y la marca centrada. */
+.lista header.cabeza-lista { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; padding: 14px 14px 10px; gap: 8px; }
+.titulo-lista { display: grid; justify-items: center; line-height: 1.15; min-width: 0; }
+.lista header .marca { font-size: 20px; }
+.conexion { font-size: 12px; color: var(--terciario); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* Un velo claro y un borde fino: se lee como cristal sobre el fondo liso sin
+   pagar un desenfoque de verdad. */
+.cristal {
+  width: 40px; height: 40px; border-radius: 50%; padding: 0; display: grid; place-items: center; cursor: pointer;
+  background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .10); color: var(--texto);
+  transition: background .12s ease;
+}
+.cristal:hover { background: rgb(255 255 255 / .12); }
+.cristal svg { width: 20px; height: 20px; fill: currentColor; }
+.cristal .avatar.chico { width: 34px; height: 34px; }
+.menu-lista { position: relative; }
+.menu-msj.menu-cabeza { position: absolute; right: 0; top: calc(100% + 6px); }
 .conexion.en-linea, .conexion.otra-pestana { color: var(--cian); }
 .conexion.sin-red { color: var(--ambar); }
-.yo { width: 100%; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 16px 10px; color: var(--terciario); font-size: 12px; display: flex; gap: 10px; align-items: center; }
-.yo:hover .yo-texto { color: var(--secundario); }
-.yo-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.yo-mas { color: var(--terciario); font-size: 16px; }
 .avatar.chico { width: 30px; height: 30px; font-size: 11px; }
 .avatar.grande { width: 72px; height: 72px; font-size: 24px; }
 .enlace { background: none; border: 0; color: var(--coral); padding: 0; font-size: 12px; }
@@ -143,7 +153,7 @@ form button[type=submit], .escribir button {
 .buscador { position: relative; display: flex; align-items: center; margin: 2px 16px 10px; }
 .buscador .lupa { position: absolute; left: 12px; width: 16px; height: 16px; fill: none; stroke: var(--terciario); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
 .buscador input {
-  width: 100%; background: var(--fondo); border: 1px solid var(--borde); border-radius: 999px;
+  width: 100%; background: var(--elevada); border: 1px solid transparent; border-radius: 999px;
   padding: 9px 32px 9px 36px; font-size: 14px; color: var(--texto); transition: border-color .12s ease;
 }
 .buscador input::placeholder { color: var(--terciario); }
@@ -153,13 +163,23 @@ form button[type=submit], .escribir button {
 .buscador .limpiar:hover { color: var(--texto); }
 
 /* Pestañas de la lista: Todos / No leídos / Grupos. */
-.tabs-chats { display: flex; gap: 4px; padding: 0 12px 8px; }
+.tabs-chats { display: flex; gap: 8px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
 .tabs-chats button {
-  flex: 1; border: 0; background: none; color: var(--terciario); font-weight: 600;
-  font-size: 13px; padding: 7px 4px; border-radius: 9px; cursor: pointer; transition: color .12s ease, background .12s ease;
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px;
+  background: rgb(255 255 255 / .05); border: 1px solid rgb(255 255 255 / .08); color: var(--secundario);
+  font-weight: 500; font-size: 13px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  transition: color .12s ease, background .12s ease, border-color .12s ease;
 }
-.tabs-chats button:hover { color: var(--secundario); }
-.tabs-chats button.on { color: var(--cian); background: color-mix(in srgb, var(--cian) 10%, transparent); }
+.tabs-chats button:hover { color: var(--texto); background: rgb(255 255 255 / .09); }
+.tabs-chats button.on {
+  color: var(--cian); font-weight: 600;
+  background: color-mix(in srgb, var(--cian) 16%, transparent); border-color: color-mix(in srgb, var(--cian) 45%, transparent);
+}
+.tabs-chats .cuenta {
+  font-size: 11px; font-weight: 600; line-height: 18px; min-width: 18px; padding: 0 6px; border-radius: 999px;
+  background: rgb(255 255 255 / .14); color: var(--texto); text-align: center;
+}
+.tabs-chats button.on .cuenta { background: var(--cian); color: var(--sobre-cian); }
 
 /* Insignia de canal oficial (WTFuck Announces). */
 .insignia-oficial {
@@ -379,9 +399,7 @@ form button[type=submit], .escribir button {
   .nav-inferior svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   /* La lista se siente más como la app: marca grande, chrome compacto y el
      buscador arriba, con los chats ocupando el resto. */
-  .lista header { padding: 14px 16px 2px; }
-  .lista header .marca { font-size: 30px; letter-spacing: -.5px; }
-  .yo { padding: 2px 16px 10px; }
+  .lista header .marca { font-size: 21px; }
   .buscador { margin-top: 0; margin-bottom: 8px; }
   .buscador input { padding-top: 11px; padding-bottom: 11px; }
   .lista .nuevo { padding: 13px 16px; font-size: 15px; }
