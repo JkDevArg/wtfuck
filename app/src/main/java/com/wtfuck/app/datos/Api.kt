@@ -450,6 +450,10 @@ class ApiCliente(private val sesion: Sesion) {
     suspend fun fijadosDe(convId: String): List<MensajeMeta> =
         pedir("$RUTA_CONVERSACIONES/$convId/fijados", "GET", null, true)
 
+    /** Lo que el servidor cuenta del otro en un chat directo. Ver `ContextoDirectas`. */
+    suspend fun contextoDirecta(convId: String): com.wtfuck.protocol.ContextoDirecta =
+        pedir("$RUTA_CONVERSACIONES/$convId/contexto", "GET", null, true)
+
     suspend fun configurarTemporales(convId: String, segundos: Int?): Unit =
         pedir("$RUTA_CONVERSACIONES/$convId/temporales", "PUT",
             jsonApp.encodeToString(TemporalesReq(segundos)), true)

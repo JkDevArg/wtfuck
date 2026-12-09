@@ -2083,6 +2083,11 @@ fun Application.modulo() {
             call.respond(Mensajes.fijados(call.autenticar(), call.idRuta()))
         }
 
+        // Tarjeta de contexto de un desconocido: ver `ContextoDirectas`.
+        get("$RUTA_CONVERSACIONES/{id}/contexto") {
+            call.respond(ContextoDirectas.de(call.autenticar(), call.idRuta()))
+        }
+
         put("$RUTA_CONVERSACIONES/{id}/temporales") {
             val yo = call.autenticar()
             val avisos = Mensajes.configurarTemporales(

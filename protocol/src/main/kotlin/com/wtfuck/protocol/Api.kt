@@ -343,6 +343,42 @@ data class UsuarioPublico(
 @Serializable
 data class DecidirSolicitudReq(val aceptar: Boolean)
 
+/**
+ * Lo que el servidor sabe y puede contar del otro en un chat directo, para la
+ * tarjeta de contexto de un desconocido (`GET /v1/conversaciones/{id}/contexto`).
+ *
+ * [antiguedad] es un tramo grueso, nunca la fecha: "esta cuenta es de esta
+ * semana" ya avisa de lo que importa, y la fecha exacta ayudaria a cruzar la
+ * cuenta con otras cosas (cuando se abrio, desde donde, despues de que). Va
+ * null si el otro no te escribio nunca en ese chat: abrirle un chat a alguien
+ * no debe alcanzar para averiguar nada de su cuenta. Ver [Antiguedad].
+ */
+@Serializable
+data class ContextoDirecta(
+    val antiguedad: String? = null,
+)
+
+/** Los tramos de [ContextoDirecta.antiguedad]. */
+object Antiguedad {
+    /** Menos de 7 dias. */
+    const val DIAS = "dias"
+    /** Menos de 30 dias. */
+    const val SEMANAS = "semanas"
+    /** Menos de un año. */
+    const val MESES = "meses"
+    /** Un año o mas. */
+    const val ANIOS = "anios"
+
+    private const val DIA_MS = 24L * 60 * 60 * 1000
+
+    fun tramo(edadMs: Long): String = when {
+        edadMs < 7 * DIA_MS -> DIAS
+        edadMs < 30 * DIA_MS -> SEMANAS
+        edadMs < 365 * DIA_MS -> MESES
+        else -> ANIOS
+    }
+}
+
 /** Lo que el usuario puede editar de si mismo. */
 @Serializable
 data class PerfilReq(

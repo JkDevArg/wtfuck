@@ -95,8 +95,8 @@ object Novedades {
             version = "0.12.14",
             fecha = "09/12/2026",
             cambios = listOf(
-                Cambio(TipoCambio.NUEVO, "Tarjeta de contexto: cuando te escribe alguien que no está en tus contactos, arriba del chat ves si tienen grupos en común y si su nombre se parece al de uno de tus contactos (la suplantación más común). Desde ahí puedes agregarlo, bloquearlo o denunciarlo. Desaparece cuando le contestas o lo agendas."),
-                Cambio(TipoCambio.SEGURIDAD, "La tarjeta se calcula entera en tu teléfono, con tus contactos y tus grupos: no se le pregunta nada al servidor ni se lee ningún mensaje."),
+                Cambio(TipoCambio.NUEVO, "Tarjeta de contexto: cuando te escribe alguien que no está en tus contactos, arriba del chat ves si tienen grupos en común, si su nombre se parece al de uno de tus contactos (la suplantación más común) y qué tan nueva es su cuenta. Desde ahí puedes agregarlo, bloquearlo o denunciarlo. Desaparece cuando le contestas o lo agendas."),
+                Cambio(TipoCambio.SEGURIDAD, "Los grupos en común y el parecido se calculan en tu teléfono, sin leer ningún mensaje. Del servidor solo llega qué tan nueva es la cuenta, en tramos (esta semana, este mes…) y nunca la fecha, y solo de quien te escribió: abrirle un chat a alguien no revela nada de su cuenta."),
                 Cambio(TipoCambio.MEJORA, "Cabecera nueva en Chats: el nombre va centrado, tu foto y el menú son botones redondos a los lados y la cabecera ya no tiene una barra de otro color encima de la lista."),
                 Cambio(TipoCambio.MEJORA, "Los filtros Todos, No leídos y Grupos ahora son píldoras, y cada una muestra aparte cuántos chats tiene."),
                 Cambio(TipoCambio.MEJORA, "El botón para crear (conversación, grupo, canal…) ya no lleva la palabra \"Nuevo\": es un botón redondo con el ícono, abajo a la derecha."),

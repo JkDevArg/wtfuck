@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wtfuck.app.datos.ContextoDesconocido
+import com.wtfuck.app.datos.TarjetaContexto
 import com.wtfuck.app.ui.theme.*
 
 /**
@@ -77,6 +79,18 @@ fun TarjetaContextoUi(
 
         Linea(Icons.Filled.Groups, TextoSecundario, textoGrupos(c.gruposEnComun))
 
+        TarjetaContexto.textoAntiguedad(c.antiguedad)?.let { (texto, nivel) ->
+            Linea(
+                Icons.Filled.Schedule,
+                when (nivel) {
+                    TarjetaContexto.Nivel.ALERTA -> Coral
+                    TarjetaContexto.Nivel.CUIDADO -> Ambar
+                    TarjetaContexto.Nivel.NORMAL -> TextoSecundario
+                },
+                texto,
+            )
+        }
+
         c.pareceA?.let { p ->
             val quien = if (p.alias.isNotBlank()) "\"${p.alias}\" (@${p.username})" else "@${p.username}"
             Linea(
@@ -115,7 +129,8 @@ private fun Linea(icono: ImageVector, color: Color, texto: String) {
     Row(verticalAlignment = Alignment.Top) {
         Icon(icono, null, tint = color, modifier = Modifier.padding(top = 1.dp).size(16.dp))
         Spacer(Modifier.width(8.dp))
-        Text(texto, color = if (color == Coral) Coral else TextoSecundario, fontSize = 13.sp)
+        // El icono gris lleva texto gris; con color, el texto va del mismo color.
+        Text(texto, color = color, fontSize = 13.sp)
     }
 }
 

@@ -417,7 +417,15 @@ private fun ChatAbierto(
     var denunciandoPersona by remember { mutableStateOf(false) }
     val leEscribi = mensajes.any { it.esMio && !it.esSistema }
     LaunchedEffect(conversacionId, leEscribi, refrescarContexto) {
-        tarjeta = app.repo.contextoDesconocido(conversacionId)
+        val local = app.repo.contextoDesconocido(conversacionId)
+        tarjeta = local
+        // La antiguedad viene del servidor y llega despues: la tarjeta no la
+        // espera para salir.
+        if (local != null) {
+            app.repo.antiguedadEnDirecta(conversacionId)?.let { a ->
+                tarjeta = tarjeta?.copy(antiguedad = a)
+            }
+        }
     }
     val portapapeles = LocalClipboardManager.current
     /**

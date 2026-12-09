@@ -2351,6 +2351,14 @@ class Repositorio(
      * leido. Ante un fallo de la base no hay tarjeta: es una ayuda, y una
      * tarjeta a medias diria "no tienen grupos en comun" sin saberlo.
      */
+    /**
+     * El tramo de antiguedad de la cuenta del otro en un chat directo, o null
+     * sin red o si el servidor no lo da. Aparte de [contextoDesconocido] para
+     * que la tarjeta salga al instante con lo local y esto se sume despues.
+     */
+    suspend fun antiguedadEnDirecta(convId: String): String? =
+        runCatching { api.contextoDirecta(convId).antiguedad }.getOrNull()
+
     suspend fun contextoDesconocido(convId: String): ContextoDesconocido? = runCatching {
         val conv = dao.conversacion(convId) ?: return@runCatching null
         val otro = conv.nombre.lowercase()

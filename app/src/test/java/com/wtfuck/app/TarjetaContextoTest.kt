@@ -80,4 +80,27 @@ class TarjetaContextoTest {
         assertEquals("Grupos en común: A, B y C.", com.wtfuck.app.ui.textoGrupos(listOf("A", "B", "C")))
         assertEquals("Grupos en común: A, B, C y 2 más.", com.wtfuck.app.ui.textoGrupos(listOf("A", "B", "C", "D", "E")))
     }
+
+    @Test
+    fun `antiguedad de la cuenta`() {
+        val n = TarjetaContexto.Nivel.entries
+        assertEquals(TarjetaContexto.Nivel.ALERTA, TarjetaContexto.textoAntiguedad("dias")?.second)
+        assertEquals(TarjetaContexto.Nivel.CUIDADO, TarjetaContexto.textoAntiguedad("semanas")?.second)
+        assertEquals(TarjetaContexto.Nivel.NORMAL, TarjetaContexto.textoAntiguedad("anios")?.second)
+        assertEquals("Su cuenta se creó esta semana.", TarjetaContexto.textoAntiguedad("dias")?.first)
+        // Sin dato (sin red, o no te escribio) no hay linea: nada de inventar.
+        assertNull(TarjetaContexto.textoAntiguedad(null))
+        assertNull(TarjetaContexto.textoAntiguedad("algo-nuevo"))
+        assertTrue(n.size == 3)
+    }
+
+    @Test
+    fun `tramos del protocolo`() {
+        val dia = 24L * 60 * 60 * 1000
+        assertEquals("dias", com.wtfuck.protocol.Antiguedad.tramo(0))
+        assertEquals("dias", com.wtfuck.protocol.Antiguedad.tramo(7 * dia - 1))
+        assertEquals("semanas", com.wtfuck.protocol.Antiguedad.tramo(7 * dia))
+        assertEquals("meses", com.wtfuck.protocol.Antiguedad.tramo(30 * dia))
+        assertEquals("anios", com.wtfuck.protocol.Antiguedad.tramo(365 * dia))
+    }
 }

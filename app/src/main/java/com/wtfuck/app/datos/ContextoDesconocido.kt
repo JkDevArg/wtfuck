@@ -23,12 +23,15 @@ import java.text.Normalizer
  *   "Joaquín Centurion." o tu jefe con otro usuario). Si el nombre o el usuario
  *   se parecen a los de un contacto y NO es ese contacto, se dice.
  *
- * ## Por que todo esto se calcula en el telefono
+ * ## Por que casi todo se calcula en el telefono
  *
  * Los grupos en los que estas y tu libreta ya estan aqui. Preguntarle al
  * servidor "que grupos tengo en comun con X" le contaria a quien te escribe
  * alguien nuevo; calcularlo aqui no le cuenta nada a nadie. Y no se lee ni un
  * mensaje: la tarjeta sale igual diga lo que diga el chat.
+ *
+ * Lo unico que viene del servidor es [ContextoDesconocido.antiguedad], porque
+ * la fecha de alta solo la tiene el. Ver `ContextoDirectas` en el servidor.
  */
 data class ContextoDesconocido(
     val username: String,
@@ -36,6 +39,13 @@ data class ContextoDesconocido(
     val gruposEnComun: List<String>,
     /** El contacto al que se parece, si se parece a alguno. */
     val pareceA: ContactoParecido?,
+    /**
+     * Tramo de antiguedad de su cuenta (`Antiguedad` del protocolo), o null
+     * si el servidor no lo dio: sin red, o porque esa persona todavia no
+     * escribio nada en el chat. Es lo unico de la tarjeta que viene de afuera,
+     * y llega despues: la tarjeta sale primero con lo local.
+     */
+    val antiguedad: String? = null,
 )
 
 /** Un contacto tuyo con nombre o usuario parecido al de quien te escribe. */
@@ -53,6 +63,23 @@ data class GrupoLocal(
 )
 
 object TarjetaContexto {
+
+    /** Que tanto llama la atencion una linea de la tarjeta. */
+    enum class Nivel { NORMAL, CUIDADO, ALERTA }
+
+    /**
+     * La linea de antiguedad, o null si no hay dato. Una cuenta de esta semana
+     * es la señal fuerte: las cuentas de estafa se abren y se tiran. Menos de
+     * un mes pide algo de cuidado; mas que eso no dice mucho y se cuenta sin
+     * color.
+     */
+    fun textoAntiguedad(tramo: String?): Pair<String, Nivel>? = when (tramo) {
+        com.wtfuck.protocol.Antiguedad.DIAS -> "Su cuenta se creó esta semana." to Nivel.ALERTA
+        com.wtfuck.protocol.Antiguedad.SEMANAS -> "Su cuenta tiene menos de un mes." to Nivel.CUIDADO
+        com.wtfuck.protocol.Antiguedad.MESES -> "Su cuenta tiene menos de un año." to Nivel.NORMAL
+        com.wtfuck.protocol.Antiguedad.ANIOS -> "Su cuenta tiene más de un año." to Nivel.NORMAL
+        else -> null
+    }
 
     /** Si mostrar la tarjeta. Ver la doc de [ContextoDesconocido]. */
     fun mostrar(esDirecta: Boolean, esContacto: Boolean, leEscribiAlgunaVez: Boolean): Boolean =
