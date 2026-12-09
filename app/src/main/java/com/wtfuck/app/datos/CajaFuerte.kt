@@ -66,14 +66,31 @@ class CajaFuerte(private val alias: String) {
      */
     fun abrir(guardado: String): ByteArray {
         val partes = guardado.split(":", limit = 2)
-        require(partes.size == 2) { "formato invalido" }
-        val iv = Base64.decode(partes[0], Base64.NO_WRAP)
-        val ct = Base64.decode(partes[1], Base64.NO_WRAP)
+        if (partes.size != 2) throw FormatoInvalido()
+        val (iv, ct) = try {
+            Base64.decode(partes[0], Base64.NO_WRAP) to Base64.decode(partes[1], Base64.NO_WRAP)
+        } catch (e: IllegalArgumentException) {
+            throw FormatoInvalido(e)
+        }
         val c = Cipher.getInstance(TRANSFORMACION).apply {
-            init(Cipher.DECRYPT_MODE, clave(), GCMParameterSpec(128, iv))
+            init(Cipher.DECRYPT_MODE, claveExistente(), GCMParameterSpec(128, iv))
         }
         return c.doFinal(ct)
     }
+
+    /**
+     * Lo guardado no tiene forma de `iv:cifrado`. Ninguna espera lo arregla.
+     */
+    class FormatoInvalido(causa: Throwable? = null) : Exception("formato invalido", causa)
+
+    /**
+     * El almacen contesto, y la clave no esta.
+     *
+     * Distinto de que el almacen no conteste: eso puede ser pasajero -un
+     * arranque en frio, el demonio del Keystore todavia levantandose- y quien
+     * llama tiene que poder diferenciarlo. Ver `PoliticaFrase`.
+     */
+    class ClavePerdida(alias: String) : Exception("no existe la clave $alias en el Keystore")
 
     fun abrirTexto(guardado: String): String? =
         runCatching { String(abrir(guardado)) }.getOrNull()
@@ -92,6 +109,20 @@ class CajaFuerte(private val alias: String) {
         runCatching {
             KeyStore.getInstance(ALMACEN).apply { load(null) }.deleteEntry(alias)
         }
+    }
+
+    /**
+     * Para ABRIR: la clave que ya existe, o [ClavePerdida].
+     *
+     * Antes abrir usaba [clave], que crea una si no la encuentra. Generar una
+     * clave nueva para descifrar algo cerrado con otra no puede salir bien, y
+     * convertia "la clave no esta" en un fallo de autenticacion de GCM que no
+     * decia nada de la causa.
+     */
+    private fun claveExistente(): SecretKey {
+        val ks = KeyStore.getInstance(ALMACEN).apply { load(null) }
+        return (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            ?: throw ClavePerdida(alias)
     }
 
     private fun clave(): SecretKey {

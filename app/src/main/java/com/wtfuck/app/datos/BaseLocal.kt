@@ -1,6 +1,7 @@
 package com.wtfuck.app.datos
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Index
 import androidx.room.*
 import androidx.room.migration.Migration
@@ -1790,7 +1791,7 @@ abstract class BaseLocal : RoomDatabase() {
         fun crear(ctx: Context): BaseLocal {
             System.loadLibrary("sqlcipher")
             val factory = SupportOpenHelperFactory(ClaveBase.obtener(ctx))
-            return Room.databaseBuilder(ctx, BaseLocal::class.java, "wtfuck.db")
+            return Room.databaseBuilder(ctx, BaseLocal::class.java, ClaveBase.NOMBRE)
                 .openHelperFactory(factory)
                 .addMigrations(
                     DE_9_A_10, DE_10_A_11, DE_11_A_12, DE_12_A_13, DE_13_A_14, DE_14_A_15,
@@ -2318,8 +2319,14 @@ abstract class BaseLocal : RoomDatabase() {
  */
 private object ClaveBase {
 
+    const val NOMBRE = "wtfuck.db"
+
+    private const val TAG = "ClaveBase"
     private const val PREFS = "wtfuck_seguro"
     private const val CAMPO = "frase"
+
+    /** Arranques seguidos en que el Keystore no abrio la frase. Ver [PoliticaFrase]. */
+    private const val CAMPO_FALLOS = "fallos_keystore"
 
     private val caja = CajaFuerte("wtfuck_db_v1")
 
@@ -2337,8 +2344,14 @@ private object ClaveBase {
      * desinstalar.
      *
      * Ahora se empieza de nuevo: se tira la clave rota, se genera otra frase y
-     * la base vieja queda ilegible — porque lo es de verdad, no porque se
+     * la base vieja se borra — porque es ilegible de verdad, no porque se
      * decida ignorarla.
+     *
+     * **Pero solo si es irrecuperable de verdad.** Hasta 2026-12-09 cualquier
+     * fallo al abrir contaba como "la clave ya no sirve", incluido un tropiezo
+     * pasajero del Keystore con la clave intacta, y SQLCipher borraba la base
+     * al no reconocerla con la frase nueva. Que fallo cuenta como definitivo,
+     * cuantas veces se reintenta y el tope de arranques: ver [PoliticaFrase].
      *
      * **Se pierde el historial local, y eso es lo correcto.** El historial
      * solo vive aqui, asi que no hay de donde recuperarlo; lo unico que estaba
@@ -2349,12 +2362,49 @@ private object ClaveBase {
     fun obtener(ctx: Context): ByteArray {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.getString(CAMPO, null)?.let { guardado ->
-            runCatching { caja.abrir(guardado) }.getOrNull()?.let { return it }
-            // No abre: la clave ya no sirve. Se tira para poder crear otra.
-            caja.tirar()
+            var ultimo: Throwable? = null
+            for (espera in PoliticaFrase.ESPERAS_MS) {
+                if (espera > 0) Thread.sleep(espera)
+                try {
+                    val frase = caja.abrir(guardado)
+                    if (prefs.getInt(CAMPO_FALLOS, 0) != 0) prefs.edit().remove(CAMPO_FALLOS).commit()
+                    return frase
+                } catch (e: Exception) {
+                    ultimo = e
+                    // Lo definitivo no mejora esperando.
+                    if (PoliticaFrase.clasificar(e) == PoliticaFrase.Fallo.DEFINITIVO) break
+                }
+            }
+            val error = checkNotNull(ultimo)
+            val fallo = PoliticaFrase.clasificar(error)
+            val previos = prefs.getInt(CAMPO_FALLOS, 0)
+            when (PoliticaFrase.decidir(fallo, previos)) {
+                PoliticaFrase.Decision.NO_ARRANCAR -> {
+                    prefs.edit().putInt(CAMPO_FALLOS, previos + 1).commit()
+                    // Que la app se cierre este arranque es el precio de no
+                    // borrar un historial que probablemente sigue intacto.
+                    // `CazadorDeFallos` lo deja anotado.
+                    throw IllegalStateException(
+                        "El Keystore no abrio la frase de la base (arranque ${previos + 1} de " +
+                            "${PoliticaFrase.MAX_ARRANQUES_FALLIDOS}); no se toca nada.",
+                        error,
+                    )
+                }
+                PoliticaFrase.Decision.EMPEZAR_DE_NUEVO -> {
+                    Log.w(TAG, "La frase de la base no se puede recuperar ($fallo): se empieza de nuevo", error)
+                    caja.tirar()
+                }
+            }
         }
+        // La base que hubiera es ilegible sin la frase anterior. SQLCipher la
+        // borraria igual al no reconocerla; se hace aqui, a la vista y con su
+        // -wal y su -shm, en vez de dejarlo a un efecto secundario.
+        if (ctx.getDatabasePath(NOMBRE).exists()) ctx.deleteDatabase(NOMBRE)
         val frase = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        prefs.edit().putString(CAMPO, caja.cerrar(frase)).apply()
+        // `commit` y no `apply`: si el proceso muere antes de escribir, la base
+        // que se cree con esta frase quedaria sin nadie que la abra.
+        val escrito = prefs.edit().putString(CAMPO, caja.cerrar(frase)).remove(CAMPO_FALLOS).commit()
+        check(escrito) { "No se pudo guardar la frase de la base" }
         return frase
     }
 }
