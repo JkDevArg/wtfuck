@@ -147,3 +147,49 @@ private fun Accion(texto: String, icono: ImageVector, color: Color, onClick: () 
         Text(texto, fontSize = 13.sp)
     }
 }
+
+/**
+ * La franja de alerta de un chat con señales de estafa. Ver `AlertaEstafa`.
+ *
+ * Dice POR QUE, con palabras: "te pide un codigo" ayuda a reconocer la
+ * proxima vez; un "mensaje sospechoso" a secas solo asusta. "Es de confianza"
+ * la quita para siempre en este chat: el falso positivo se paga una vez.
+ */
+@Composable
+fun AvisoEstafa(
+    motivos: List<com.wtfuck.app.datos.AlertaEstafa.Motivo>,
+    onBloquear: () -> Unit,
+    onDenunciar: () -> Unit,
+    onDeConfianza: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Coral.copy(alpha = 0.14f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, tint = Coral, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Cuidado: puede ser una estafa",
+                color = Coral, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+        motivos.forEach { m ->
+            Text("• ${m.texto}", color = TextoPrimario, fontSize = 13.sp)
+        }
+        Row {
+            androidx.compose.material3.TextButton(onClick = onBloquear) {
+                Text("Bloquear", color = Coral, fontSize = 13.sp)
+            }
+            androidx.compose.material3.TextButton(onClick = onDenunciar) {
+                Text("Denunciar", color = Coral, fontSize = 13.sp)
+            }
+            androidx.compose.material3.TextButton(onClick = onDeConfianza) {
+                Text("Es de confianza", color = TextoSecundario, fontSize = 13.sp)
+            }
+        }
+    }
+}

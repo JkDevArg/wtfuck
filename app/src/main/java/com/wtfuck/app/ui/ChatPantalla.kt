@@ -416,6 +416,23 @@ private fun ChatAbierto(
     var confirmarBloqueo by remember { mutableStateOf(false) }
     var denunciandoPersona by remember { mutableStateOf(false) }
     val leEscribi = mensajes.any { it.esMio && !it.esSistema }
+    // Alerta de posibles estafas: solo en directas con alguien que NO es
+    // contacto (aunque ya le hayas contestado: la estafa suele seguir despues
+    // del primer "hola"). Ver `AlertaEstafa`.
+    var otroEsContacto by remember { mutableStateOf(true) }
+    LaunchedEffect(conversacionId, chat?.nombre, refrescarContexto) {
+        val c = chat
+        otroEsContacto = c == null || c.tipo != "directa" || app.repo.esContacto(c.nombre)
+    }
+    val motivosEstafa = remember(mensajes, otroEsContacto, app.ajustes.alertaEstafas, app.ajustes.chatsDeConfianza) {
+        if (otroEsContacto || !app.ajustes.alertaEstafas || conversacionId in app.ajustes.chatsDeConfianza) {
+            emptyList()
+        } else {
+            com.wtfuck.app.datos.AlertaEstafa.revisar(
+                mensajes.filter { !it.esMio && !it.esSistema }.map { it.texto },
+            )
+        }
+    }
     LaunchedEffect(conversacionId, leEscribi, refrescarContexto) {
         val local = app.repo.contextoDesconocido(conversacionId)
         tarjeta = local
@@ -1684,6 +1701,19 @@ private fun ChatAbierto(
             }
         }
 
+        // Alerta de posibles estafas: fija arriba de la lista, porque el
+        // mensaje que la dispara puede llegar cuando la tarjeta de contexto
+        // ya quedo lejos o ya no esta (se va al contestar). Por eso trae sus
+        // propios botones de bloquear y denunciar.
+        if (motivosEstafa.isNotEmpty()) {
+            AvisoEstafa(
+                motivos = motivosEstafa,
+                onBloquear = { confirmarBloqueo = true },
+                onDenunciar = { denunciandoPersona = true },
+                onDeConfianza = { app.ajustes.marcarDeConfianza(conversacionId) },
+            )
+        }
+
         // El fondo va en la LISTA y no en el Scaffold: asi la barra de arriba
         // y el compositor de abajo se quedan con el color liso de la app. Un
         // degradado que se cuela detras de la barra de herramientas hace que
@@ -2427,11 +2457,13 @@ private fun ChatAbierto(
         )
     }
 
-    tarjeta?.takeIf { confirmarBloqueo }?.let { c ->
+    // Bloquear y denunciar desde la tarjeta o desde la alerta de estafa: van
+    // contra el otro del chat directo, haya tarjeta o no.
+    chat?.takeIf { confirmarBloqueo && it.tipo == "directa" }?.nombre?.lowercase()?.let { u ->
         AlertDialog(
             onDismissRequest = { confirmarBloqueo = false },
             containerColor = BgElev,
-            title = { Text("¿Bloquear a @${c.username}?", color = TextoPrimario) },
+            title = { Text("¿Bloquear a @$u?", color = TextoPrimario) },
             text = {
                 Text(
                     "No podrá escribirte ni llamarte. No se le avisa, y puedes " +
@@ -2443,10 +2475,10 @@ private fun ChatAbierto(
                 TextButton(onClick = {
                     confirmarBloqueo = false
                     ambito.launch {
-                        runCatching { app.repo.bloquear(c.username) }
+                        runCatching { app.repo.bloquear(u) }
                             .onSuccess {
                                 android.widget.Toast.makeText(
-                                    contexto, "Bloqueaste a @${c.username}", android.widget.Toast.LENGTH_SHORT,
+                                    contexto, "Bloqueaste a @$u", android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             }
                             .onFailure { aviso = it.message }
@@ -2459,9 +2491,9 @@ private fun ChatAbierto(
         )
     }
 
-    tarjeta?.takeIf { denunciandoPersona }?.let { c ->
+    chat?.takeIf { denunciandoPersona && it.tipo == "directa" }?.nombre?.lowercase()?.let { u ->
         DenunciarHoja(
-            queSeDenuncia = "@${c.username}",
+            queSeDenuncia = "@$u",
             // Denunciar a la persona no entrega texto: para entregar un
             // mensaje concreto esta "Denunciar" en el menu de ese mensaje.
             entregaTexto = false,
@@ -2470,7 +2502,7 @@ private fun ChatAbierto(
             onEnviar = { motivo, detalle, _ ->
                 enviandoDenuncia = true
                 ambito.launch {
-                    val r = app.repo.denunciar("usuario", motivo, detalle, username = c.username)
+                    val r = app.repo.denunciar("usuario", motivo, detalle, username = u)
                     enviandoDenuncia = false
                     denunciandoPersona = false
                     r.onSuccess { denunciaHecha = true }

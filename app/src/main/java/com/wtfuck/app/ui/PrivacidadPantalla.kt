@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -613,6 +614,50 @@ fun PrivacidadPantalla(
                 }
                 Switch(
                     checked = ajustes.silenciarDesconocidos,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = TextoSobreAcento,
+                        checkedTrackColor = Cian,
+                        uncheckedThumbColor = TextoTerciario,
+                        uncheckedTrackColor = BgElev,
+                        uncheckedBorderColor = Slate,
+                    ),
+                )
+            }
+
+            // Tambien de ESTE telefono: las reglas corren aqui, sobre lo que
+            // el telefono ya descifro. Ver `AlertaEstafa`.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = ajustes.alertaEstafas,
+                        role = Role.Switch,
+                        onValueChange = { ajustes.fijarAlertaEstafas(it) },
+                    )
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Shield,
+                    null,
+                    tint = if (ajustes.alertaEstafas) Cian else Slate,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Avisar de posibles estafas", color = TextoPrimario)
+                    Text(
+                        "En chats con quien no está en tus contactos, el teléfono busca " +
+                            "señales típicas de estafa: que te pidan un código, dinero o " +
+                            "instalar algo, inversiones, enlaces con prisa. Se revisa aquí " +
+                            "mismo: ningún mensaje sale del teléfono.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextoTerciario,
+                    )
+                }
+                Switch(
+                    checked = ajustes.alertaEstafas,
                     onCheckedChange = null,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = TextoSobreAcento,

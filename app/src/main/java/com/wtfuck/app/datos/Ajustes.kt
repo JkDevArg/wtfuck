@@ -186,6 +186,30 @@ class Ajustes(private val ctx: Context) {
         p.edit().putBoolean("silenciar_desconocidos", v).apply()
     }
 
+    /**
+     * Avisar de posibles estafas en chats con desconocidos. Ver [AlertaEstafa].
+     * Nace ENCENDIDO: corre en el telefono y no le cuesta privacidad a nadie.
+     */
+    var alertaEstafas by mutableStateOf(p.getBoolean("alerta_estafas", true))
+        private set
+
+    fun fijarAlertaEstafas(v: Boolean) {
+        alertaEstafas = v
+        p.edit().putBoolean("alerta_estafas", v).apply()
+    }
+
+    /**
+     * Chats que marcaste "Es de confianza" tras una alerta: ya no se revisan.
+     * Es de este telefono, como el resto de la alerta.
+     */
+    var chatsDeConfianza by mutableStateOf(p.getStringSet("chats_de_confianza", emptySet())!!.toSet())
+        private set
+
+    fun marcarDeConfianza(convId: String) {
+        chatsDeConfianza = chatsDeConfianza + convId
+        p.edit().putStringSet("chats_de_confianza", chatsDeConfianza).apply()
+    }
+
     var tecladoIncognito by mutableStateOf(p.getBoolean("teclado_incognito", true))
         private set
 

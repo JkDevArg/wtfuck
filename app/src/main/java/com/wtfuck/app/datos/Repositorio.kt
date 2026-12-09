@@ -2359,6 +2359,10 @@ class Repositorio(
     suspend fun antiguedadEnDirecta(convId: String): String? =
         runCatching { api.contextoDirecta(convId).antiguedad }.getOrNull()
 
+    /** Si alguien esta en mi libreta local. Ante un fallo de la base, se asume que si. */
+    suspend fun esContacto(username: String): Boolean =
+        runCatching { dao.aliasDe(username.lowercase()) != null }.getOrDefault(true)
+
     suspend fun contextoDesconocido(convId: String): ContextoDesconocido? = runCatching {
         val conv = dao.conversacion(convId) ?: return@runCatching null
         val otro = conv.nombre.lowercase()
