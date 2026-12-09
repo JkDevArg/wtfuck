@@ -589,7 +589,7 @@ fun ChatsPantalla(
             // historias— asi que la accion mas visible de la pantalla era la
             // que menos falta hacia descubrir.
             //
-            // Ahora dice "Nuevo" y despliega las tres. Ver [MenuDeCreacion].
+            // Ahora es un boton redondo (se lee "Nuevo") y despliega las tres. Ver [MenuDeCreacion].
             //
             // No aparece en modo seleccion: crear algo nuevo no tiene nada que
             // ver con operar sobre lo que ya hay, y el boton taparia la lista
@@ -625,7 +625,7 @@ fun ChatsPantalla(
         when {
             chats.isEmpty() -> Vacio(
                 "Todavía no tienes conversaciones",
-                "Toca Nuevo, abajo, y escribe el usuario de alguien.",
+                "Toca el botón redondo de abajo y escribe el usuario de alguien.",
             )
             // Tambien hay que mirar los MENSAJES: buscar una palabra que solo
             // esta dentro de una conversacion no es "sin resultados".
@@ -648,8 +648,8 @@ fun ChatsPantalla(
                 },
                 when (filtro) {
                     Filtro.SIN_LEER -> "No te queda nada pendiente."
-                    Filtro.GRUPOS -> "Crea uno con el boton Nuevo."
-                    Filtro.TODOS -> "Toca Nuevo para empezar."
+                    Filtro.GRUPOS -> "Crea uno con el botón redondo de abajo."
+                    Filtro.TODOS -> "Toca el botón redondo de abajo para empezar."
                 },
             )
             else -> LazyColumn(
@@ -658,7 +658,7 @@ fun ChatsPantalla(
                 // Hueco al final para el boton flotante.
                 //
                 // Sin esto la ultima conversacion queda DEBAJO del boton
-                // "Nuevo" y no se puede abrir: la lista termina justo donde el
+                // flotante y no se puede abrir: la lista termina justo donde el
                 // boton empieza. Con pocos chats no se nota porque la lista no
                 // llega hasta abajo.
                 contentPadding = PaddingValues(bottom = 88.dp),
@@ -1725,11 +1725,12 @@ internal fun loteDe(marcados: List<ChatFila>) = LoteDeChats(
  * conoces, y se abre para empezar algo con alguien: es exactamente lo que
  * hace este menu.
  *
- * ## Por que lleva texto
+ * ## Por que ya no lleva texto
  *
- * Cerrado dice "Nuevo", no un icono suelto. Un boton flotante con solo un
- * simbolo obliga a tocarlo para saber que hace, y tocar algo para averiguarlo
- * solo es gratis cuando no pasa nada; aqui abre una pantalla.
+ * Antes decia "Nuevo" al lado del icono. Se quito a pedido: el boton es un
+ * circulo con el dedo, como el resto de la cabecera de cristal, y tocarlo
+ * solo despliega este menu —no abre ninguna pantalla—, asi que averiguar que
+ * hace no cuesta nada. Para lectores de pantalla sigue diciendo "Nuevo".
  *
  * ## Como se cierra
  *
@@ -1765,11 +1766,13 @@ private fun MenuDeCreacion(
             OpcionDeCreacion("Conversación", Icons.Filled.PersonAdd) { onAbrir(false); onConversacion() }
             Spacer(Modifier.height(6.dp))
         }
-        ExtendedFloatingActionButton(
+        FloatingActionButton(
             onClick = { onAbrir(!abierto) },
             containerColor = Cian,
             contentColor = TextoSobreAcento,
+            shape = CircleShape,
             modifier = Modifier.semantics {
+                contentDescription = if (abierto) "Cerrar" else "Nuevo"
                 stateDescription = if (abierto) "desplegado" else "plegado"
             },
         ) {
@@ -1780,8 +1783,6 @@ private fun MenuDeCreacion(
             Crossfade(abierto, label = "icono-nuevo") { a ->
                 Icon(if (a) Icons.Filled.Close else IconoDedo, null)
             }
-            Spacer(Modifier.width(8.dp))
-            Text(if (abierto) "Cerrar" else "Nuevo", fontWeight = FontWeight.Medium)
         }
     }
 }

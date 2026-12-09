@@ -97,6 +97,7 @@ object Novedades {
             cambios = listOf(
                 Cambio(TipoCambio.MEJORA, "Cabecera nueva en Chats: el nombre va centrado, tu foto y el menú son botones redondos a los lados y la cabecera ya no tiene una barra de otro color encima de la lista."),
                 Cambio(TipoCambio.MEJORA, "Los filtros Todos, No leídos y Grupos ahora son píldoras, y cada una muestra aparte cuántos chats tiene."),
+                Cambio(TipoCambio.MEJORA, "El botón para crear (conversación, grupo, canal…) ya no lleva la palabra \"Nuevo\": es un botón redondo con el ícono, abajo a la derecha."),
             ),
         ),
         NotasVersion(
