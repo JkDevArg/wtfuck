@@ -1,0 +1,83 @@
+package com.wtfuck.app
+
+import com.wtfuck.app.datos.ContactoEnt
+import com.wtfuck.app.datos.GrupoLocal
+import com.wtfuck.app.datos.TarjetaContexto
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TarjetaContextoTest {
+
+    private val contactos = listOf(
+        ContactoEnt("joaquin", alias = "Joaquín Centurión"),
+        ContactoEnt("mama", alias = "Mamá"),
+        ContactoEnt("ana"),
+    )
+
+    @Test
+    fun `solo con desconocidos en chats directos`() {
+        assertTrue(TarjetaContexto.mostrar(esDirecta = true, esContacto = false, leEscribiAlgunaVez = false))
+        assertFalse(TarjetaContexto.mostrar(esDirecta = true, esContacto = true, leEscribiAlgunaVez = false))
+        assertFalse(TarjetaContexto.mostrar(esDirecta = true, esContacto = false, leEscribiAlgunaVez = true))
+        assertFalse(TarjetaContexto.mostrar(esDirecta = false, esContacto = false, leEscribiAlgunaVez = false))
+    }
+
+    @Test
+    fun `grupos en comun solo donde sigo y ordenados`() {
+        val grupos = listOf(
+            GrupoLocal("Trabajo", listOf("pepe", "Extrano"), soyMiembro = true),
+            GrupoLocal("asado", listOf("extrano"), soyMiembro = true),
+            GrupoLocal("Viejo", listOf("extrano"), soyMiembro = false),
+            GrupoLocal("Otro", listOf("pepe"), soyMiembro = true),
+        )
+        val c = TarjetaContexto.calcular("Extrano", "", contactos, grupos)
+        assertEquals(listOf("asado", "Trabajo"), c.gruposEnComun)
+        assertNull(c.pareceA)
+    }
+
+    @Test
+    fun `usuario con numeros que imitan letras se parece al contacto`() {
+        val p = TarjetaContexto.contactoParecido("j0aqu1n", "", contactos)
+        assertEquals("joaquin", p?.username)
+    }
+
+    @Test
+    fun `nombre mostrado copiado del alias se detecta`() {
+        val p = TarjetaContexto.contactoParecido("soporte_x", "Joaquin Centurion.", contactos)
+        assertEquals("joaquin", p?.username)
+    }
+
+    @Test
+    fun `una letra de diferencia en nombres largos se detecta`() {
+        assertEquals("joaquin", TarjetaContexto.contactoParecido("joaquim", "", contactos)?.username)
+        assertEquals("joaquin", TarjetaContexto.contactoParecido("joaquinn", "", contactos)?.username)
+    }
+
+    @Test
+    fun `nombres cortos distintos no se confunden`() {
+        // "ana" y "ama" son dos personas: en nombres cortos una letra es otra persona.
+        assertNull(TarjetaContexto.contactoParecido("ama", "", contactos))
+        assertNull(TarjetaContexto.contactoParecido("lucia", "Lucía", contactos))
+    }
+
+    @Test
+    fun `el propio contacto no se parece a si mismo`() {
+        assertNull(TarjetaContexto.contactoParecido("joaquin", "Joaquín Centurión", contactos))
+    }
+
+    @Test
+    fun `rn se lee como m`() {
+        assertEquals("mama", TarjetaContexto.contactoParecido("rnama", "", contactos)?.username)
+    }
+
+    @Test
+    fun `texto de grupos en comun`() {
+        assertEquals("No tienen grupos en común.", com.wtfuck.app.ui.textoGrupos(emptyList()))
+        assertEquals("Grupo en común: Trabajo.", com.wtfuck.app.ui.textoGrupos(listOf("Trabajo")))
+        assertEquals("Grupos en común: A, B y C.", com.wtfuck.app.ui.textoGrupos(listOf("A", "B", "C")))
+        assertEquals("Grupos en común: A, B, C y 2 más.", com.wtfuck.app.ui.textoGrupos(listOf("A", "B", "C", "D", "E")))
+    }
+}

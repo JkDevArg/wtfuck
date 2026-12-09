@@ -2343,6 +2343,37 @@ class Repositorio(
      * Ante cualquier fallo de la base, suena. Una llamada que deberia haberse
      * silenciado y sono molesta; una que debia sonar y no sono se pierde.
      */
+    /**
+     * La tarjeta de contexto de un chat directo, o null si no toca mostrarla
+     * (es un contacto, ya le escribiste, no es directo). Ver `TarjetaContexto`.
+     *
+     * Todo sale de la base local: ni una pregunta al servidor, ni un mensaje
+     * leido. Ante un fallo de la base no hay tarjeta: es una ayuda, y una
+     * tarjeta a medias diria "no tienen grupos en comun" sin saberlo.
+     */
+    suspend fun contextoDesconocido(convId: String): ContextoDesconocido? = runCatching {
+        val conv = dao.conversacion(convId) ?: return@runCatching null
+        val otro = conv.nombre.lowercase()
+        val mostrar = TarjetaContexto.mostrar(
+            esDirecta = conv.tipo == "directa",
+            esContacto = dao.aliasDe(otro) != null,
+            leEscribiAlgunaVez = dao.escribiAlgunaVez(convId),
+        )
+        if (!mostrar) return@runCatching null
+        TarjetaContexto.calcular(
+            username = otro,
+            nombreMostrado = conv.nombreMostrado,
+            contactos = dao.libreta(),
+            grupos = dao.gruposLocales().map {
+                GrupoLocal(
+                    nombre = it.nombre,
+                    participantes = it.participantes.split(',').filter { p -> p.isNotBlank() },
+                    soyMiembro = it.soyMiembro,
+                )
+            },
+        )
+    }.getOrNull()
+
     private suspend fun llamadaSilenciada(convId: String, deQuien: String): Boolean = runCatching {
         if (!ajustes.silenciarDesconocidos) return@runCatching false
         val conv = dao.conversacion(convId)

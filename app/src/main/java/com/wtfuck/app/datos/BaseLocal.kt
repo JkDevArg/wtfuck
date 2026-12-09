@@ -831,6 +831,10 @@ interface ChatDao {
     )
     suspend fun directasRecientes(): List<ConversacionEnt>
 
+    /** Los grupos que hay en el telefono, para los "grupos en comun". Ver `TarjetaContexto`. */
+    @Query("SELECT * FROM conversacion WHERE tipo = 'grupo'")
+    suspend fun gruposLocales(): List<ConversacionEnt>
+
     // ---------------------------------------------------------- stickers
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

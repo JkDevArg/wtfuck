@@ -409,6 +409,16 @@ private fun ChatAbierto(
         previa = app.repo.vistaPreviaDe(url)
     }
     var aviso by remember { mutableStateOf<String?>(null) }
+    // Tarjeta de contexto de un desconocido. Se recalcula al escribirle (deja
+    // de ser desconocido) y tras agendarlo; con eso se va sola.
+    var tarjeta by remember { mutableStateOf<com.wtfuck.app.datos.ContextoDesconocido?>(null) }
+    var refrescarContexto by remember { mutableIntStateOf(0) }
+    var confirmarBloqueo by remember { mutableStateOf(false) }
+    var denunciandoPersona by remember { mutableStateOf(false) }
+    val leEscribi = mensajes.any { it.esMio && !it.esSistema }
+    LaunchedEffect(conversacionId, leEscribi, refrescarContexto) {
+        tarjeta = app.repo.contextoDesconocido(conversacionId)
+    }
     val portapapeles = LocalClipboardManager.current
     /**
      * La ficha de empresa de la otra persona, si tiene.
@@ -1801,6 +1811,24 @@ private fun ChatAbierto(
                     }
                 }
             }
+            // Arriba de todo (la lista va invertida): la tarjeta de contexto
+            // de un desconocido. Ver `TarjetaContexto`.
+            tarjeta?.let { c ->
+                item(key = "tarjeta-contexto") {
+                    TarjetaContextoUi(
+                        c,
+                        onAgregar = {
+                            ambito.launch {
+                                app.repo.guardarContacto(c.username)
+                                    .onSuccess { refrescarContexto++ }
+                                    .onFailure { aviso = it.message }
+                            }
+                        },
+                        onBloquear = { confirmarBloqueo = true },
+                        onDenunciar = { denunciandoPersona = true },
+                    )
+                }
+            }
         }
         }
     }
@@ -2388,6 +2416,59 @@ private fun ChatAbierto(
                 }
             },
             onDenunciar = { accionesDe = null; denunciando = m },
+        )
+    }
+
+    tarjeta?.takeIf { confirmarBloqueo }?.let { c ->
+        AlertDialog(
+            onDismissRequest = { confirmarBloqueo = false },
+            containerColor = BgElev,
+            title = { Text("¿Bloquear a @${c.username}?", color = TextoPrimario) },
+            text = {
+                Text(
+                    "No podrá escribirte ni llamarte. No se le avisa, y puedes " +
+                        "desbloquearlo cuando quieras desde Privacidad.",
+                    color = TextoSecundario,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarBloqueo = false
+                    ambito.launch {
+                        runCatching { app.repo.bloquear(c.username) }
+                            .onSuccess {
+                                android.widget.Toast.makeText(
+                                    contexto, "Bloqueaste a @${c.username}", android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            .onFailure { aviso = it.message }
+                    }
+                }) { Text("Bloquear", color = Coral) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarBloqueo = false }) { Text("Cancelar", color = TextoSecundario) }
+            },
+        )
+    }
+
+    tarjeta?.takeIf { denunciandoPersona }?.let { c ->
+        DenunciarHoja(
+            queSeDenuncia = "@${c.username}",
+            // Denunciar a la persona no entrega texto: para entregar un
+            // mensaje concreto esta "Denunciar" en el menu de ese mensaje.
+            entregaTexto = false,
+            enviando = enviandoDenuncia,
+            onCerrar = { denunciandoPersona = false },
+            onEnviar = { motivo, detalle, _ ->
+                enviandoDenuncia = true
+                ambito.launch {
+                    val r = app.repo.denunciar("usuario", motivo, detalle, username = c.username)
+                    enviandoDenuncia = false
+                    denunciandoPersona = false
+                    r.onSuccess { denunciaHecha = true }
+                        .onFailure { aviso = it.message }
+                }
+            },
         )
     }
 
