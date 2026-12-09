@@ -207,10 +207,17 @@ fun ChatsPantalla(
     var verDestacados by remember { mutableStateOf(false) }
     var carpetasDe by remember { mutableStateOf<String?>(null) }
 
-    val activos by app.repo.conversaciones.collectAsStateWithLifecycle(emptyList())
-    val archivados by app.repo.archivadas.collectAsStateWithLifecycle(emptyList())
+    // `null` hasta que la base conteste: "todavia no se" no es "no tienes
+    // chats". Con `emptyList()` de valor inicial, un arranque lento -un
+    // emulador recien encendido, la maquina ahogada- pintaba el estado vacio
+    // como si el historial no existiera. Ver `estadoLista`.
+    val activosLeidos by app.repo.conversaciones.collectAsStateWithLifecycle<List<ChatFila>?>(null)
+    val archivadosLeidos by app.repo.archivadas.collectAsStateWithLifecycle<List<ChatFila>?>(null)
+    val activos = activosLeidos.orEmpty()
+    val archivados = archivadosLeidos.orEmpty()
     val nArchivados by app.repo.cuantosArchivados.collectAsStateWithLifecycle(0)
-    val chats = if (verArchivados) archivados else activos
+    val chatsLeidos = if (verArchivados) archivadosLeidos else activosLeidos
+    val chats = chatsLeidos.orEmpty()
     // Con gracia: una caida no se anuncia hasta que dura un par de segundos, asi
     // el reenganche normal al desbloquear el telefono no parpadea "sin conexion".
     val conexion = estadoConGracia(app.repo.estadoConexion.collectAsStateWithLifecycle().value)
@@ -623,6 +630,10 @@ fun ChatsPantalla(
       // reservaria dos veces y los chats se irian al fondo de la pantalla.
       Column(Modifier.fillMaxSize().padding(pad)) {
         when {
+            // Sin cartel ni ruedita: la base local contesta en milisegundos
+            // casi siempre, y un aviso que parpadea en cada arranque es peor
+            // que un instante en blanco.
+            estadoLista(chatsLeidos) == EstadoLista.CARGANDO -> Unit
             chats.isEmpty() -> Vacio(
                 "Todavía no tienes conversaciones",
                 "Toca el botón redondo de abajo y escribe el usuario de alguien.",
@@ -2029,4 +2040,20 @@ internal fun fragmento(texto: String, consulta: String, contexto: Int = 24): Str
     val i = texto.indexOf(q, ignoreCase = true)
     if (i <= contexto) return texto
     return "…" + texto.substring(i - contexto)
+}
+
+/** Lo que la lista de chats puede estar mostrando. */
+internal enum class EstadoLista { CARGANDO, VACIA, CON_CHATS }
+
+/**
+ * `null` es que la base local todavia no respondio, y se distingue de la lista
+ * vacia a proposito. La lista sale de Room y no de la red -los chats estan aqui
+ * aunque el servidor no conteste-, asi que decir "Todavía no tienes
+ * conversaciones" antes de haber leido la base es afirmar algo falso sobre el
+ * historial de la persona, que en esta app solo vive en este telefono.
+ */
+internal fun estadoLista(filas: List<*>?): EstadoLista = when {
+    filas == null -> EstadoLista.CARGANDO
+    filas.isEmpty() -> EstadoLista.VACIA
+    else -> EstadoLista.CON_CHATS
 }

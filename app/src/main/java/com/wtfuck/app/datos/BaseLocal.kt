@@ -929,6 +929,9 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarAjusteLocal(a: AjusteLocalEnt)
 
+    @Query("DELETE FROM ajuste_local WHERE clave = :clave")
+    suspend fun borrarAjusteLocal(clave: String)
+
     // ================================================================
     //  Modulo AO: lo compartido en una conversacion
     // ================================================================

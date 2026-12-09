@@ -1003,8 +1003,22 @@ class Repositorio(
     // ============================================================
 
     suspend fun cargarMiPerfil() {
-        runCatching { api.miPerfil() }.onSuccess { _miPerfil.value = it }
+        // Primero lo que ya se sabia, para que la cabecera tenga foto aunque
+        // el servidor no conteste. Ver `PerfilGuardado`.
+        if (_miPerfil.value == null) {
+            _miPerfil.value = PerfilGuardado.leer(
+                runCatching { dao.ajusteLocal(PerfilGuardado.CLAVE).first() }.getOrNull(),
+                sesion.username,
+            )
+        }
+        runCatching { api.miPerfil() }.onSuccess { ponerMiPerfil(it) }
         runCatching { api.privacidad() }.onSuccess { _privacidad.value = it }
+    }
+
+    /** Todo cambio de mi perfil pasa por aqui, para que la copia local no se quede atras. */
+    private suspend fun ponerMiPerfil(p: UsuarioPublico) {
+        _miPerfil.value = p
+        runCatching { dao.guardarAjusteLocal(AjusteLocalEnt(PerfilGuardado.CLAVE, PerfilGuardado.codificar(p))) }
     }
 
     suspend fun excepcionesPrivacidad(): List<ExcepcionesPrivacidad> =
@@ -1034,11 +1048,11 @@ class Repositorio(
         runCatching { api.privacidad() }.onSuccess { _privacidad.value = it }.isSuccess
 
     suspend fun guardarPerfil(nombre: String, estado: String) {
-        _miPerfil.value = api.guardarPerfil(nombre, estado)
+        ponerMiPerfil(api.guardarPerfil(nombre, estado))
     }
 
     suspend fun subirImagen(campo: String, bytes: ByteArray) {
-        _miPerfil.value = api.subirImagen(campo, bytes)
+        ponerMiPerfil(api.subirImagen(campo, bytes))
     }
 
     // ============================================================
@@ -6647,6 +6661,9 @@ class Repositorio(
         // Los atajos y el widget hablan de esta cuenta.
         Atajos.borrarTodos(contexto)
         WidgetWtfuck.actualizar(contexto, 0)
+        // Mi perfil guardado es de esta cuenta: la siguiente no debe ver su cara.
+        dao.borrarAjusteLocal(PerfilGuardado.CLAVE)
+        _miPerfil.value = null
         sesion.limpiar()
     }
 }
