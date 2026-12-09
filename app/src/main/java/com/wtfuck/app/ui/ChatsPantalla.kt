@@ -42,7 +42,10 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.*
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -428,44 +431,58 @@ fun ChatsPantalla(
                 )
             } else {
             Column {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = BgSurface),
+                // Cabecera de cristal: titulo centrado y un boton redondo y
+                // translucido a cada lado, sobre el mismo fondo que la lista.
+                // Antes la barra tenia su propio color y una raya debajo, y
+                // partia la pantalla en dos: arriba "la app", abajo "los
+                // chats". Ahora es una sola superficie y los botones flotan.
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = BgBase),
                     navigationIcon = {
                         if (verArchivados) {
-                            IconButton(onClick = { verArchivados = false }) {
+                            BotonCristal(onClick = { verArchivados = false }, descripcion = "Volver") {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack, "Volver",
-                                    tint = TextoPrimario,
+                                    Icons.AutoMirrored.Filled.ArrowBack, null,
+                                    tint = TextoPrimario, modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        } else {
+                            // Tocar tu propia foto abre tu perfil. Es el gesto
+                            // que la gente ya conoce de otras apps de mensajeria.
+                            BotonCristal(onClick = onPerfil, descripcion = "Mi perfil") {
+                                Avatar(
+                                    nombre = perfil?.nombreMostrado?.ifBlank { null }
+                                        ?: app.sesion.username.orEmpty(),
+                                    url = ApiCliente.urlImagen(
+                                        app.sesion.username.orEmpty(), "avatar",
+                                        perfil?.avatarVersion ?: 0L,
+                                    ),
+                                    tamano = 34.dp,
                                 )
                             }
                         }
                     },
                     title = {
                         if (verArchivados) {
-                            Text("Archivados", color = TextoPrimario, fontSize = 20.sp)
+                            Text(
+                                "Archivados", color = TextoPrimario,
+                                fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                            )
                         } else {
-                            Text("wtfuck", fontWeight = FontWeight.Bold, color = Cian, fontSize = 21.sp)
+                            Text(
+                                "wtfuck", fontWeight = FontWeight.Bold, color = Cian,
+                                fontSize = 20.sp, letterSpacing = 0.3.sp,
+                            )
                         }
                     },
                     actions = {
-                        // Tocar tu propia foto abre tu perfil. Es el gesto que la
-                        // gente ya conoce de otras apps de mensajeria.
-                        Box(Modifier.padding(end = 4.dp).clickable(onClick = onPerfil)) {
-                            Avatar(
-                                nombre = perfil?.nombreMostrado?.ifBlank { null }
-                                    ?: app.sesion.username.orEmpty(),
-                                url = ApiCliente.urlImagen(
-                                    app.sesion.username.orEmpty(), "avatar",
-                                    perfil?.avatarVersion ?: 0L,
-                                ),
-                                tamano = 38.dp,
-                            )
-                        }
-
                         // Menu de tres puntos. Cerrar sesion NO esta aqui: vive
                         // dentro del perfil, para que no se toque por accidente.
-                        IconButton(onClick = { menuAbierto = true }) {
-                            Icon(Icons.Filled.MoreVert, "Más opciones", tint = TextoSecundario)
+                        BotonCristal(onClick = { menuAbierto = true }, descripcion = "Más opciones") {
+                            Icon(
+                                Icons.Filled.MoreVert, null,
+                                tint = TextoPrimario, modifier = Modifier.size(21.dp),
+                            )
                         }
                         DropdownMenu(
                             expanded = menuAbierto,
@@ -1018,72 +1035,104 @@ private fun PestanasFiltro(
     carpetaSel: String? = null,
     onCarpeta: (String) -> Unit = {},
 ) {
+    // Cada filtro lleva su numero aparte, en un globo: "No leídos" y al lado
+    // cuantos. Asi se sabe si vale la pena tocarlo ANTES de tocarlo, y el
+    // texto no baila de ancho cuando el numero cambia.
     val etiquetas = listOf(
-        Filtro.TODOS to "Todos",
-        Filtro.SIN_LEER to if (sinLeer > 0) "No leidos $sinLeer" else "No leidos",
-        Filtro.GRUPOS to if (grupos > 0) "Grupos $grupos" else "Grupos",
+        Triple(Filtro.TODOS, "Todos", 0),
+        Triple(Filtro.SIN_LEER, "No leídos", sinLeer),
+        Triple(Filtro.GRUPOS, "Grupos", grupos),
     )
-    val elegida = if (carpetaSel != null) {
-        etiquetas.size + carpetas.indexOfFirst { it.id == carpetaSel }
-    } else etiquetas.indexOfFirst { it.first == filtro }
-    val indicador: @Composable (List<TabPosition>) -> Unit = { tabPositions ->
-        if (elegida in tabPositions.indices) {
-            TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorOffset(tabPositions[elegida]),
-                width = 48.dp,
-                height = 3.dp,
-                color = Cian,
-            )
+    // Pildoras en una fila que se desplaza, en vez de pestañas con raya: con
+    // carpetas ya no caben repartidas, y asi la barra es la misma con y sin
+    // ellas. Sin linea divisoria debajo, por lo mismo que la cabecera: la
+    // lista y lo de arriba son una sola superficie.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BgBase)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        etiquetas.forEach { (f, texto, n) ->
+            PildoraFiltro(texto, n, carpetaSel == null && filtro == f) { onCambio(f) }
         }
-    }
-    val pestanas: @Composable () -> Unit = {
-        etiquetas.forEachIndexed { i, (f, texto) ->
-            PestanaFiltro(texto, elegida == i) { onCambio(f) }
+        carpetas.forEach { c ->
+            PildoraFiltro(c.nombre, 0, carpetaSel == c.id) { onCarpeta(c.id) }
         }
-        carpetas.forEachIndexed { i, c ->
-            PestanaFiltro(c.nombre, elegida == etiquetas.size + i) { onCarpeta(c.id) }
-        }
-    }
-    // Sin carpetas, la barra de siempre: tres pestañas repartidas. Con
-    // carpetas ya no caben repartidas, y la barra se desplaza.
-    if (carpetas.isEmpty()) {
-        TabRow(
-            selectedTabIndex = elegida,
-            containerColor = BgSurface,
-            contentColor = Cian,
-            divider = { HorizontalDivider(color = Slate.copy(alpha = 0.25f)) },
-            indicator = indicador,
-            tabs = pestanas,
-        )
-    } else {
-        ScrollableTabRow(
-            selectedTabIndex = elegida,
-            containerColor = BgSurface,
-            contentColor = Cian,
-            edgePadding = 8.dp,
-            divider = { HorizontalDivider(color = Slate.copy(alpha = 0.25f)) },
-            indicator = indicador,
-            tabs = pestanas,
-        )
     }
 }
 
 @Composable
-private fun PestanaFiltro(texto: String, seleccionada: Boolean, onClick: () -> Unit) {
-    Tab(
-        selected = seleccionada,
-        onClick = onClick,
-        selectedContentColor = Cian,
-        unselectedContentColor = TextoTerciario,
-        text = {
-            Text(
-                texto,
-                fontSize = 13.sp,
-                maxLines = 1,
-                fontWeight = if (seleccionada) FontWeight.SemiBold else FontWeight.Normal,
+private fun PildoraFiltro(texto: String, cuantos: Int, seleccionada: Boolean, onClick: () -> Unit) {
+    val forma = CircleShape
+    Row(
+        Modifier
+            .clip(forma)
+            .background(if (seleccionada) Cian.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+            .border(
+                1.dp,
+                if (seleccionada) Cian.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
+                forma,
             )
-        },
-    )
+            .clickable(onClick = onClick)
+            .semantics { if (seleccionada) stateDescription = "Elegido" }
+            .heightIn(min = 34.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            texto,
+            fontSize = 13.sp,
+            maxLines = 1,
+            color = if (seleccionada) Cian else TextoSecundario,
+            fontWeight = if (seleccionada) FontWeight.SemiBold else FontWeight.Medium,
+        )
+        if (cuantos > 0) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (seleccionada) Cian else Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (cuantos > 99) "99+" else cuantos.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (seleccionada) TextoSobreAcento else TextoPrimario,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Boton redondo y translucido de la cabecera: un velo claro sobre el fondo y
+ * un borde fino que lo recorta. No es un blur de verdad —Compose no difumina
+ * lo que hay detras sin pagarlo en cada fotograma— pero sobre un fondo liso
+ * se lee igual, y cuesta lo mismo que un circulo.
+ */
+@Composable
+private fun BotonCristal(
+    onClick: () -> Unit,
+    descripcion: String,
+    contenido: @Composable () -> Unit,
+) {
+    Box(
+        Modifier
+            .padding(horizontal = 8.dp)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+            .clickable(onClick = onClick, onClickLabel = descripcion)
+            .semantics { contentDescription = descripcion },
+        contentAlignment = Alignment.Center,
+    ) { contenido() }
 }
 
 @Composable
@@ -1108,12 +1157,12 @@ private fun BuscadorChats(valor: String, onCambio: (String) -> Unit) {
     // alto, y se sigue viendo que es un buscador porque lo dice la lupa y la
     // forma de pastilla. Un borde alrededor de algo que ya tiene fondo propio
     // no aporta nada que el fondo no diga.
-    Surface(color = BgSurface, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = BgBase, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(CircleShape)
                 .background(BgElev)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
