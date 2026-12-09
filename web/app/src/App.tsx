@@ -25,6 +25,8 @@ import { PanelGifs } from './Gifs';
 import { PanelStickers } from './Stickers';
 import { Social } from './Social';
 import { Opinion } from './Opinion';
+import { AvisoEstafa, ConfirmarBloqueo, DenunciarPersona, TarjetaContexto, usarDesconocido } from './Desconocido';
+import { alertaEstafasActiva, fijarAlertaEstafas } from './datos/contexto';
 
 const usarMotor = () => useSyncExternalStore(motor.suscribir, motor.instantanea);
 
@@ -354,6 +356,8 @@ const NOVEDADES_WEB: { v: string; items: string[] }[] = [
   {
     v: 'Diciembre 2026',
     items: [
+      'Si te escribe alguien que no está en tus contactos, arriba del chat ves una tarjeta: si tienen grupos en común, si su nombre se parece al de un contacto tuyo y qué tan nueva es su cuenta. Desde ahí lo agregas, lo bloqueas o lo denuncias. Se va sola cuando le contestas.',
+      'Alerta de estafas: si un desconocido te pide un código, dinero o que instales algo, el chat te avisa. Se calcula en tu navegador, nada sale de él; se apaga en Perfil.',
       'Cabecera nueva en la lista de chats: el nombre va centrado, tu foto y el menú son botones redondos, y los filtros son píldoras que muestran aparte cuántos chats tiene cada uno. Descubrir canales e Invitar a alguien están en el menú ⋮.',
       'Ubicación, encuestas y eventos llegan a la web: ves las tarjetas de ubicación (también en tiempo real), contacto, llamada programada y pedido de ubicación. Puedes contestar un pedido compartiendo tu ubicación una vez (la revisas antes de enviarla) y pedir la de alguien en un chat directo.',
       'Crea encuestas y vota; los eventos, si tienes permiso en el grupo. Los mensajes con respuestas muestran su hilo.',
@@ -416,6 +420,8 @@ function Perfil({ onCerrar, onDesvincular, onNovedades, onOpinion }: {
         </div>
         <h3 className="seccion">Notificaciones</h3>
         <Avisos />
+        <h3 className="seccion">Privacidad</h3>
+        <AlertaEstafas />
         <h3 className="seccion">Más</h3>
         <button className="op-perfil" onClick={onNovedades}><span>Novedades</span><span className="mas">›</span></button>
         <button className="op-perfil" onClick={onOpinion}><span>Tu opinión</span><span className="mas">›</span></button>
@@ -424,6 +430,17 @@ function Perfil({ onCerrar, onDesvincular, onNovedades, onOpinion }: {
         <button onClick={onCerrar}>Cerrar</button>
       </div>
     </div>
+  );
+}
+
+/** La alerta de estafas con desconocidos. Corre en este navegador: nada sale de aquí. */
+function AlertaEstafas() {
+  const [si, setSi] = useState(alertaEstafasActiva);
+  return (
+    <label className="avisos interruptor" title="Revisa en este navegador los mensajes de quien no está en tus contactos. Nada sale de aquí.">
+      <input type="checkbox" checked={si} onChange={(ev) => { fijarAlertaEstafas(ev.target.checked); setSi(ev.target.checked); }} />
+      Avisar de posibles estafas de desconocidos
+    </label>
   );
 }
 
@@ -987,6 +1004,11 @@ function Chat({ c, mensajes: todos, onAtras, onAbrirChat }: {
   const ancla = useRef<number | null>(null);
   const [limite, setLimite] = useState(VENTANA_MSJS);
   const esGrupo = c.tipo === 'grupo';
+  // Desconocidos: tarjeta de contexto y alerta de estafas (ver Desconocido.tsx).
+  const { conversaciones } = usarMotor();
+  const desconocido = usarDesconocido(c, mensajes, conversaciones);
+  const [bloqueando, setBloqueando] = useState(false);
+  const [denunciando, setDenunciando] = useState<string | null>(null);
 
   // Buscador dentro del chat (texto de los mensajes).
   const [buscando, setBuscando] = useState(false);
@@ -1227,6 +1249,13 @@ function Chat({ c, mensajes: todos, onAtras, onAbrirChat }: {
           </span>
         </div>
       )}
+      {desconocido && (
+        <AvisoEstafa d={desconocido} onBloquear={() => setBloqueando(true)} onDenunciar={setDenunciando} />
+      )}
+      {bloqueando && (
+        <ConfirmarBloqueo username={c.nombre} onCerrar={() => setBloqueando(false)} onHecho={() => { setBloqueando(false); onAtras(); }} />
+      )}
+      {denunciando && <DenunciarPersona username={c.nombre} motivoInicial={denunciando} onCerrar={() => setDenunciando(null)} />}
       {protegido && (
         <div className="privacidad" role="note">
           <span>
@@ -1263,6 +1292,9 @@ function Chat({ c, mensajes: todos, onAtras, onAbrirChat }: {
       >
         {limite < mensajes.length && (
           <div className="cargar-mas"><span>Cargando mensajes anteriores…</span></div>
+        )}
+        {desconocido?.tarjeta && limite >= mensajes.length && (
+          <TarjetaContexto d={desconocido} onBloquear={() => setBloqueando(true)} onDenunciar={setDenunciando} onError={setErrorArchivo} />
         )}
         {visibles.map((m, i) => {
           const prev = visibles[i - 1];

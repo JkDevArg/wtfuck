@@ -419,6 +419,8 @@ form button[type=submit], .escribir button {
 .centro { align-self: center; text-align: center; }
 .canales { display: grid; max-height: 50vh; overflow-y: auto; }
 .panel input { width: 100%; }
+.panel .interruptor input { width: auto; flex: none; margin: 0; }
+.panel .interruptor { font-size: 13px; cursor: pointer; }
 
 /* W5: crear la cuenta desde la web */
 .pestanas { display: flex; gap: 4px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px; padding: 4px; margin: 4px 0 16px; }
@@ -697,3 +699,34 @@ input:focus-visible { outline: none; border-color: var(--cian); }
 }
 .mensajes.protegido { -webkit-user-select: none; user-select: none; }
 .mensajes.protegido img { -webkit-user-drag: none; }
+
+/* Tarjeta de contexto y alerta de estafas (Desconocido.tsx). */
+.tarjeta-contexto {
+  align-self: center; width: min(440px, 100%); box-sizing: border-box; margin: 8px auto 14px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px;
+  display: grid; gap: 6px; font-size: 13px; color: var(--texto);
+}
+.tarjeta-contexto h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.tarjeta-contexto h3 svg { color: var(--cian); flex: none; }
+.tarjeta-contexto p { margin: 0; }
+.tarjeta-contexto .tenue { color: var(--secundario); }
+.tarjeta-contexto .edad.alerta { color: var(--coral); font-weight: 600; }
+.tarjeta-contexto .edad.cuidado { color: var(--ambar); }
+.tarjeta-contexto .edad.normal { color: var(--secundario); }
+.tarjeta-contexto .parecido {
+  color: var(--coral); background: color-mix(in srgb, var(--coral) 10%, transparent);
+  border-radius: 8px; padding: 6px 8px;
+}
+.tarjeta-contexto .acciones, .aviso-estafa .acciones { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 4px; }
+.tarjeta-contexto .enlace, .aviso-estafa .enlace { font-size: 13px; font-weight: 600; cursor: pointer; }
+.tarjeta-contexto .enlace:disabled { opacity: .5; cursor: default; }
+.aviso-estafa {
+  padding: 10px 16px; font-size: 13px; color: var(--texto); display: grid; gap: 4px;
+  background: color-mix(in srgb, var(--coral) 14%, var(--superficie)); border-bottom: 1px solid var(--coral);
+}
+.aviso-estafa > b { color: var(--coral); display: flex; align-items: center; gap: 6px; }
+.aviso-estafa ul { margin: 0; padding-left: 20px; }
+.aviso-estafa .enlace:not(.peligro) { color: var(--secundario); }
+.botones-dialogo { display: flex; justify-content: flex-end; gap: 8px; }
+.panel .botones-dialogo button.secundario { background: transparent; color: var(--secundario); border: 1px solid var(--borde); }
+.panel button.primario.peligro { background: var(--coral); }

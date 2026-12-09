@@ -624,6 +624,34 @@ export async function decidirSolicitud(conversacionId: string, aceptar: boolean)
   await sincronizarConversaciones();
 }
 
+// --- Contactos, bloqueos y denuncias (lo que usa la tarjeta de contexto) ----
+
+export interface ContactoServidor { username: string; nombreMostrado?: string; alias?: string | null; favorito?: boolean }
+
+export const misContactos = () => pedir<{ contactos: ContactoServidor[] }>('GET', '/v1/contactos').then((r) => r.contactos ?? []);
+
+export const agregarContacto = (username: string) => pedir<void>('POST', '/v1/contactos', { username });
+
+/** Bloquear: deja de poder escribirte o llamarte. Se deshace desde la app. */
+export async function bloquear(username: string): Promise<void> {
+  await pedir<void>('POST', `/v1/bloqueos/${encodeURIComponent(username)}`);
+  await sincronizarConversaciones();
+}
+
+export const MOTIVOS_DENUNCIA: [string, string][] = [
+  ['spam', 'Spam o publicidad'], ['acoso', 'Acoso o amenazas'], ['discurso_de_odio', 'Discurso de odio'],
+  ['contenido_sexual', 'Contenido sexual'], ['violencia', 'Violencia'], ['suplantacion', 'Se hace pasar por otra persona'],
+  ['estafa', 'Estafa'], ['otro', 'Otro motivo'],
+];
+
+/** Denunciar a una persona. Sin mensajes: el servidor no puede leerlos y la web no los adjunta. */
+export const denunciarPersona = (username: string, motivo: string, detalle: string) =>
+  pedir<unknown>('POST', '/v1/moderacion/denuncias', { tipo: 'usuario', objetivoUsuario: username, motivo, detalle });
+
+/** Tramo de antigüedad de la cuenta del otro en una directa, o null (solo si ya te escribió). */
+export const antiguedadEnDirecta = (conversacionId: string) =>
+  pedir<{ antiguedad?: string | null }>('GET', `/v1/conversaciones/${conversacionId}/contexto`).then((r) => r.antiguedad ?? null);
+
 /** Si este navegador es el único aparato de la cuenta (la cuenta nació en la web). */
 export async function soyElUnicoAparato(): Promise<boolean> {
   const r = await pedir<{ dispositivos: { esEste: boolean; principal: boolean }[] }>('GET', '/v1/dispositivos');
