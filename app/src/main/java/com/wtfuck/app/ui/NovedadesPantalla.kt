@@ -92,6 +92,14 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.14",
+            fecha = "08/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.MEJORA, "Cabecera nueva en Chats: el nombre va centrado, tu foto y el menú son botones redondos a los lados y la cabecera ya no tiene una barra de otro color encima de la lista."),
+                Cambio(TipoCambio.MEJORA, "Los filtros Todos, No leídos y Grupos ahora son píldoras, y cada una muestra aparte cuántos chats tiene."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.13",
             fecha = "08/12/2026",
             cambios = listOf(

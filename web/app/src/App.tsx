@@ -354,6 +354,7 @@ const NOVEDADES_WEB: { v: string; items: string[] }[] = [
   {
     v: 'Diciembre 2026',
     items: [
+      'Cabecera nueva en la lista de chats: el nombre va centrado, tu foto y el menú son botones redondos, y los filtros son píldoras que muestran aparte cuántos chats tiene cada uno. Descubrir canales e Invitar a alguien están en el menú ⋮.',
       'Ubicación, encuestas y eventos llegan a la web: ves las tarjetas de ubicación (también en tiempo real), contacto, llamada programada y pedido de ubicación. Puedes contestar un pedido compartiendo tu ubicación una vez (la revisas antes de enviarla) y pedir la de alguien en un chat directo.',
       'Crea encuestas y vota; los eventos, si tienes permiso en el grupo. Los mensajes con respuestas muestran su hilo.',
       'Si un chat tiene privacidad avanzada, la web lo indica y no deja copiar el texto ni guardar archivos.',
