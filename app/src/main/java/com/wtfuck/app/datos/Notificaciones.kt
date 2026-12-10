@@ -104,6 +104,13 @@ object Notificaciones {
     private const val CANAL_MODERACION = "moderacion"
 
     /**
+     * Seguridad de la cuenta: hoy, que se vinculo un aparato nuevo. Alta por
+     * lo mismo que moderacion: si no se ve a tiempo, no sirve.
+     */
+    private const val CANAL_SEGURIDAD = "seguridad"
+    const val ACCION_DISPOSITIVOS = "com.wtfuck.app.DISPOSITIVOS"
+
+    /**
      * Modulo AM. El aviso de que la app esta leyendo donde estas.
      *
      * Importancia BAJA a proposito, y no es descuido: esta notificacion no
@@ -197,6 +204,41 @@ object Notificaciones {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply { description = "Cuando hay una decision de moderacion sobre tu cuenta" }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CANAL_SEGURIDAD,
+                "Seguridad de tu cuenta",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = "Cuando se vincula un aparato nuevo a tu cuenta" }
+        )
+    }
+
+    /**
+     * Se vinculo un aparato nuevo. Ver [AvisoVinculacion]: si no fuiste tu,
+     * esta notificacion es la que te deja revocarlo antes de que lea mas.
+     * Toca y abre Dispositivos, donde esta el boton.
+     */
+    fun dispositivoNuevo(ctx: Context, etiqueta: String) {
+        if (!permitido(ctx)) return
+        val intent = Intent(ctx, MainActivity::class.java).apply {
+            action = ACCION_DISPOSITIVOS
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            ctx, 992, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val texto = AvisoVinculacion.textoDespues(etiqueta)
+        val n = NotificationCompat.Builder(ctx, CANAL_SEGURIDAD)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle(AvisoVinculacion.TITULO_DESPUES)
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(992, n) }
     }
 
     /**

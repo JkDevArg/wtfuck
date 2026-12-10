@@ -234,6 +234,10 @@ class WtfuckApp : Application(), SingletonImageLoader.Factory {
                         // de corregir.
                         "advertencia" -> Notificaciones.moderacion(app, false)
                         "sancion" -> Notificaciones.moderacion(app, true)
+                        // Otro aparato entro a la cuenta. El servidor no se
+                        // lo manda al aparato nuevo: este es uno de los de
+                        // antes, que es justo quien tiene que enterarse.
+                        "dispositivo_vinculado" -> Notificaciones.dispositivoNuevo(app, ev.detalle.orEmpty())
                     }
                 }
             }

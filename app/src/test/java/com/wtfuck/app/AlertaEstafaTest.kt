@@ -18,6 +18,9 @@ class AlertaEstafaTest {
         )
         assertTrue(Motivo.CODIGO in motivos("mándame el PIN que te llegó por SMS"))
         assertTrue(Motivo.CODIGO in motivos("Dime el código de verificación porfa"))
+        assertEquals(listOf(Motivo.CODIGO), motivos("Genera el código de vinculación en Dispositivos"))
+        assertEquals(listOf(Motivo.CODIGO), motivos("mándame una captura del QR que te sale"))
+        assertEquals(listOf(Motivo.CODIGO), motivos("tómale foto al QR y envíamela"))
     }
 
     @Test

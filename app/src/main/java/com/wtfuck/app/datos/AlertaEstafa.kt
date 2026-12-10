@@ -50,7 +50,11 @@ object AlertaEstafa {
             Regex("\\b$PIDE\\w*\\b.{0,30}\\b$CODIGO\\b"),
             Regex("\\b$CODIGO\\b.{0,40}\\b(te (llego|llega|acaba de llegar|llegara|va a llegar)|que te (enviaron|mandaron|enviamos|mandamos)|por sms|de (6|seis) digitos)"),
             Regex("\\b(6|seis) digitos\\b"),
-            Regex("\\bcodigo de (verificacion|seguridad|acceso|confirmacion)\\b"),
+            Regex("\\bcodigo de (verificacion|seguridad|acceso|confirmacion|vinculacion)\\b"),
+            // "Mandame captura del QR": el codigo de vincular un navegador
+            // tambien es un QR, y con el se entra a tu cuenta.
+            Regex("\\b(captura|pantallazo|screenshot)\\b.{0,30}\\b(qr|codigo)\\b"),
+            Regex("\\bfoto\\b.{0,20}\\bqr\\b"),
         ),
         Motivo.CAMBIO_CUENTA to listOf(
             Regex("\\bcambie de (numero|cuenta|celular|telefono|chip|cel)\\b"),

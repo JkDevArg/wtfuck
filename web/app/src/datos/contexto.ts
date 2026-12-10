@@ -150,7 +150,9 @@ const REGLAS: [Motivo, RegExp[]][] = [
     new RegExp(`\\b${PIDE}\\w*\\b.{0,30}\\b${COD}\\b`),
     new RegExp(`\\b${COD}\\b.{0,40}\\b(te (llego|llega|acaba de llegar|llegara|va a llegar)|que te (enviaron|mandaron|enviamos|mandamos)|por sms|de (6|seis) digitos)`),
     /\b(6|seis) digitos\b/,
-    /\bcodigo de (verificacion|seguridad|acceso|confirmacion)\b/,
+    /\bcodigo de (verificacion|seguridad|acceso|confirmacion|vinculacion)\b/,
+    /\b(captura|pantallazo|screenshot)\b.{0,30}\b(qr|codigo)\b/,
+    /\bfoto\b.{0,20}\bqr\b/,
   ]],
   ['CAMBIO_CUENTA', [
     /\bcambie de (numero|cuenta|celular|telefono|chip|cel)\b/,

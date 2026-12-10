@@ -357,7 +357,7 @@ const NOVEDADES_WEB: { v: string; items: string[] }[] = [
     v: 'Diciembre 2026',
     items: [
       'Si te escribe alguien que no está en tus contactos, arriba del chat ves una tarjeta: si tienen grupos en común, si su nombre se parece al de un contacto tuyo y qué tan nueva es su cuenta. Desde ahí lo agregas, lo bloqueas o lo denuncias. Se va sola cuando le contestas.',
-      'Alerta de estafas: si un desconocido te pide un código, dinero o que instales algo, el chat te avisa. Se calcula en tu navegador, nada sale de él; se apaga en Perfil.',
+      'Alerta de estafas: si un desconocido te pide un código (también el de vincular un navegador, o una captura del QR), dinero o que instales algo, el chat te avisa. Se calcula en tu navegador, nada sale de él; se apaga en Perfil.',
       'Cabecera nueva en la lista de chats: el nombre va centrado, tu foto y el menú son botones redondos, y los filtros son píldoras que muestran aparte cuántos chats tiene cada uno. Descubrir canales e Invitar a alguien están en el menú ⋮.',
       'Ubicación, encuestas y eventos llegan a la web: ves las tarjetas de ubicación (también en tiempo real), contacto, llamada programada y pedido de ubicación. Puedes contestar un pedido compartiendo tu ubicación una vez (la revisas antes de enviarla) y pedir la de alguien en un chat directo.',
       'Crea encuestas y vota; los eventos, si tienes permiso en el grupo. Los mensajes con respuestas muestran su hilo.',

@@ -30,6 +30,8 @@ sealed interface Pedido {
     data object AbrirNota : Pedido
     /** La notificacion de una copia automatica fallida. */
     data object AbrirCopias : Pedido
+    /** La notificacion de un aparato nuevo vinculado. */
+    data object AbrirDispositivos : Pedido
     /** `wtfuck://c/<codigo>`: el enlace de contacto de alguien. */
     data class AbrirEnlace(val codigo: String) : Pedido
     /** `wtfuck://reseteo?t=<token>`: resetear la contrasena con el enlace de un admin. */
@@ -82,6 +84,7 @@ object Pedidos {
         return when (i.action) {
             Atajos.ACCION_NOTA -> Pedido.AbrirNota
             com.wtfuck.app.datos.Notificaciones.ACCION_COPIAS -> Pedido.AbrirCopias
+            com.wtfuck.app.datos.Notificaciones.ACCION_DISPOSITIVOS -> Pedido.AbrirDispositivos
             else -> null
         }
     }

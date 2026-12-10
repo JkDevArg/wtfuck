@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wtfuck.app.datos.AvisoVinculacion
 import com.wtfuck.app.WtfuckApp
 import com.wtfuck.app.ui.theme.*
 import com.wtfuck.protocol.CodigoVinculacion
@@ -71,6 +72,8 @@ fun DispositivosPantalla(onAtras: () -> Unit) {
     var cargando by remember { mutableStateOf(true) }
     var codigo by remember { mutableStateOf<CodigoVinculacion?>(null) }
     var pidiendoClave by remember { mutableStateOf<String?>(null) }
+    // Antes del codigo, la pregunta de si el aparato es tuyo. Ver `AvisoVinculacion`.
+    var confirmandoPropio by remember { mutableStateOf(false) }
     var aviso by remember { mutableStateOf<String?>(null) }
 
     suspend fun recargar() {
@@ -205,7 +208,7 @@ fun DispositivosPantalla(onAtras: () -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
                 Button(
-                    onClick = { pidiendoClave = "codigo" },
+                    onClick = { confirmandoPropio = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Cian, contentColor = TextoSobreAcento),
                 ) {
                     Icon(Icons.Filled.AddLink, null, modifier = Modifier.size(18.dp))
@@ -238,6 +241,39 @@ fun DispositivosPantalla(onAtras: () -> Unit) {
 
     codigo?.let { c ->
         DialogoCodigo(c) { codigo = null; ambito.launch { recargar() } }
+    }
+
+    if (confirmandoPropio) {
+        AlertDialog(
+            onDismissRequest = { confirmandoPropio = false },
+            containerColor = BgElev,
+            title = { Text(AvisoVinculacion.TITULO_ANTES, color = TextoPrimario, fontSize = 18.sp) },
+            text = {
+                Column {
+                    Text(AvisoVinculacion.TEXTO_ANTES, style = MaterialTheme.typography.bodySmall, color = TextoSecundario)
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        color = Coral.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Filled.Warning, null, tint = Coral, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(AvisoVinculacion.ALERTA_ANTES, style = MaterialTheme.typography.bodySmall, color = Coral)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmandoPropio = false; pidiendoClave = "codigo" }) {
+                    Text("Es mío, continuar", color = Cian)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmandoPropio = false }) { Text("Cancelar", color = TextoSecundario) }
+            },
+        )
     }
 
     pidiendoClave?.let { que ->
@@ -438,6 +474,14 @@ private fun DialogoCodigo(c: CodigoVinculacion, onCerrar: () -> Unit) {
                     copiado = true
                 }) { Text(if (copiado) "Copiado" else "Copiar", color = Cian) }
 
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    AvisoVinculacion.EN_EL_CODIGO,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Coral,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Vive ${c.expiraEnSegundos / 60} minutos y sirve una sola vez. " +

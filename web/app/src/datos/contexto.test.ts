@@ -66,6 +66,9 @@ describe('Alerta de estafas, igual que la app', () => {
     expect(m('Hola, soy yo, cambié de cuenta. ¿Me pasas el código de 6 dígitos que te acaba de llegar?')).toEqual(['CODIGO', 'CAMBIO_CUENTA']);
     expect(m('mándame el PIN que te llegó por SMS')).toContain('CODIGO');
     expect(m('Dime el código de verificación porfa')).toContain('CODIGO');
+    expect(m('Genera el código de vinculación en Dispositivos')).toEqual(['CODIGO']);
+    expect(m('mándame una captura del QR que te sale')).toEqual(['CODIGO']);
+    expect(m('tómale foto al QR y envíamela')).toEqual(['CODIGO']);
   });
 
   test('dinero, inversión, soporte y remoto', () => {
