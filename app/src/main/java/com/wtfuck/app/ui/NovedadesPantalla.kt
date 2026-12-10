@@ -92,6 +92,14 @@ data class NotasVersion(val version: String, val fecha: String, val cambios: Lis
 object Novedades {
     val historial: List<NotasVersion> = listOf(
         NotasVersion(
+            version = "0.12.15",
+            fecha = "10/12/2026",
+            cambios = listOf(
+                Cambio(TipoCambio.SEGURIDAD, "Mi cuenta › Actividad de la cuenta ahora muestra cuándo se abre una consola de administración con tu cuenta. Antes ese registro se perdía en el servidor y no llegaba a verse: si no fuiste tú, ahora lo notas."),
+                Cambio(TipoCambio.MEJORA, "En Actividad de la cuenta, generar tu código de recuperación y usarlo aparecen con su nombre y no como un texto técnico."),
+            ),
+        ),
+        NotasVersion(
             version = "0.12.14",
             fecha = "09/12/2026",
             cambios = listOf(
