@@ -989,80 +989,130 @@ private fun BotonesEnCurso(
     onColgar: () -> Unit,
 ) {
     var eligiendoReaccion by remember { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (eligiendoReaccion && onReaccionar != null) {
-            SelectorReaccion(onElegir = onReaccionar)
-            Spacer(Modifier.height(16.dp))
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            BotonChico(
-                if (e.silenciado) Icons.Filled.MicOff else Icons.Filled.Mic,
-                if (e.silenciado) "Activar microfono" else "Silenciar microfono",
-                activo = e.silenciado,
-                onClick = onSilenciar,
-            )
-            BotonChico(
-                Icons.AutoMirrored.Filled.VolumeUp,
-                if (e.altavoz) "Quitar altavoz" else "Poner altavoz",
-                activo = e.altavoz,
-                onClick = onAltavoz,
-            )
-            if (e.conVideo) {
-                BotonChico(
-                    if (e.camaraActiva) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                    if (e.camaraActiva) "Apagar cámara" else "Encender cámara",
-                    activo = !e.camaraActiva,
-                    onClick = onCamara,
-                )
-            }
-            // Modo cine. Está también en una llamada de sólo audio: la pista
-            // de vídeo existe desde el principio justamente para eso.
-            //
-            // No aparece cuando **otra persona** ya está presentando. Dos
-            // pantallas a la vez en una llamada de cuatro es una rejilla de
-            // recuadros ilegibles, y el caso real es que uno muestra y los
-            // demás miran.
-            if (e.presentando == null || e.presentoYo) {
-                BotonChico(
-                    if (e.presentoYo) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
-                    if (e.presentoYo) "Dejar de presentar" else "Modo cine",
-                    activo = e.presentoYo,
-                    onClick = onCine,
-                )
-            }
-            onReaccionar?.let {
-                BotonChico(
-                    Icons.Filled.EmojiEmotions,
-                    if (eligiendoReaccion) "Cerrar reacciones" else "Reaccionar",
-                    activo = eligiendoReaccion,
-                ) { eligiendoReaccion = !eligiendoReaccion }
-            }
-            onMano?.let {
-                BotonChico(
-                    Icons.Filled.PanTool,
-                    if (e.miMano) "Bajar la mano" else "Levantar la mano",
-                    activo = e.miMano,
-                    onClick = it,
-                )
-            }
-        }
-        Spacer(Modifier.height(28.dp))
-        onAnadir?.let {
-            Spacer(Modifier.height(10.dp))
-            // Texto y no solo icono: lo que hace no es obvio -crea un grupo y
-            // vuelve a llamar- y un icono suelto invita a tocarlo sin saber.
-            TextButton(onClick = it) {
-                Icon(Icons.Filled.PersonAdd, null, Modifier.size(18.dp), tint = Cian)
-                Spacer(Modifier.width(8.dp))
-                Text("Añadir persona", color = Cian)
-            }
-        }
 
-        BotonGrande(Icons.Filled.CallEnd, "Colgar", Coral, onColgar)
+    val conCine = e.presentando == null || e.presentoYo
+    val reaccion: (@Composable () -> Unit)? = onReaccionar?.let {
+        {
+            BotonChico(
+                Icons.Filled.EmojiEmotions,
+                if (eligiendoReaccion) "Cerrar reacciones" else "Reaccionar",
+                activo = eligiendoReaccion,
+            ) { eligiendoReaccion = !eligiendoReaccion }
+        }
     }
+    val mano: (@Composable () -> Unit)? = onMano?.let { alternar ->
+        {
+            BotonChico(
+                Icons.Filled.PanTool,
+                if (e.miMano) "Bajar la mano" else "Levantar la mano",
+                activo = e.miMano,
+                onClick = alternar,
+            )
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Una sola fila solo si cada boton tiene su aire. Con la llamada en
+        // curso son hasta seis de 56 dp, y en un telefono (~360 dp utiles)
+        // quedaban a 4 dp uno del otro: pegados y faciles de tocar mal. En
+        // ese caso las dos acciones "sociales" -reaccionar y la mano- bajan a
+        // la fila de colgar, una a cada lado, como en Meet. En una tablet
+        // todo cabe y se queda en una fila.
+        val cuantos = 2 + (if (e.conVideo) 1 else 0) + (if (conCine) 1 else 0) +
+            (if (reaccion != null) 1 else 0) + (if (mano != null) 1 else 0)
+        val unaFila = PlanBotonesLlamada.unaFila(cuantos, maxWidth.value)
+
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (eligiendoReaccion && onReaccionar != null) {
+                SelectorReaccion(onElegir = onReaccionar)
+                Spacer(Modifier.height(16.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                BotonChico(
+                    if (e.silenciado) Icons.Filled.MicOff else Icons.Filled.Mic,
+                    if (e.silenciado) "Activar microfono" else "Silenciar microfono",
+                    activo = e.silenciado,
+                    onClick = onSilenciar,
+                )
+                BotonChico(
+                    Icons.AutoMirrored.Filled.VolumeUp,
+                    if (e.altavoz) "Quitar altavoz" else "Poner altavoz",
+                    activo = e.altavoz,
+                    onClick = onAltavoz,
+                )
+                if (e.conVideo) {
+                    BotonChico(
+                        if (e.camaraActiva) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                        if (e.camaraActiva) "Apagar cámara" else "Encender cámara",
+                        activo = !e.camaraActiva,
+                        onClick = onCamara,
+                    )
+                }
+                // Modo cine. Está también en una llamada de sólo audio: la pista
+                // de vídeo existe desde el principio justamente para eso.
+                //
+                // No aparece cuando **otra persona** ya está presentando. Dos
+                // pantallas a la vez en una llamada de cuatro es una rejilla de
+                // recuadros ilegibles, y el caso real es que uno muestra y los
+                // demás miran.
+                if (conCine) {
+                    BotonChico(
+                        if (e.presentoYo) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
+                        if (e.presentoYo) "Dejar de presentar" else "Modo cine",
+                        activo = e.presentoYo,
+                        onClick = onCine,
+                    )
+                }
+                if (unaFila) {
+                    reaccion?.invoke()
+                    mano?.invoke()
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+            onAnadir?.let {
+                Spacer(Modifier.height(10.dp))
+                // Texto y no solo icono: lo que hace no es obvio -crea un grupo y
+                // vuelve a llamar- y un icono suelto invita a tocarlo sin saber.
+                TextButton(onClick = it) {
+                    Icon(Icons.Filled.PersonAdd, null, Modifier.size(18.dp), tint = Cian)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Añadir persona", color = Cian)
+                }
+            }
+
+            if (unaFila || (reaccion == null && mano == null)) {
+                BotonGrande(Icons.Filled.CallEnd, "Colgar", Coral, onColgar)
+            } else {
+                // Colgar en el centro, y un hueco fijo a cada lado aunque falte
+                // uno de los dos: asi Colgar no se corre de sitio entre
+                // "sonando" y "en curso", que es donde el dedo ya lo busca.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(56.dp)) { reaccion?.invoke() }
+                    BotonGrande(Icons.Filled.CallEnd, "Colgar", Coral, onColgar)
+                    Box(Modifier.size(56.dp)) { mano?.invoke() }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Cuantos botones de llamada caben en una fila. Aparte para poder probarlo:
+ * el defecto que arregla -seis botones pegados en un telefono- no se ve en
+ * una tablet ni en una prueba que no mida.
+ */
+internal object PlanBotonesLlamada {
+    /** 56 dp de boton y al menos 16 dp de aire alrededor. */
+    const val ANCHO_POR_BOTON_DP = 72f
+
+    fun unaFila(cuantos: Int, anchoDp: Float): Boolean = cuantos * ANCHO_POR_BOTON_DP <= anchoDp
 }
 
 @Composable
