@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 
 /**
@@ -154,7 +155,15 @@ class ServicioLlamadaFg : Service() {
             // creando. Sin esta bandera, el servicio se detenia a si mismo en
             // el primer instante y Android mataba la app.
             var huboLlamada = false
-            app.repo.llamadas.estado.collect { e ->
+            // Solo cuando cambia algo que la notificacion MUESTRA. Antes se
+            // republicaba con cada cambio de estado -silenciar, camara,
+            // altavoz, una mano levantada, cada gesto del otro lado-, y cada
+            // republicacion volvia a sacar el aviso emergente encima de la
+            // llamada y a pasar el servicio por `startForeground`. Ver
+            // [ClaveAvisoLlamada].
+            app.repo.llamadas.estado
+                .distinctUntilChangedBy { ClaveAvisoLlamada.de(it) }
+                .collect { e ->
                 // Protegido: si `alPrimerPlano` lanza —una notificacion puede
                 // fallar por permisos o por un canal que no existe— el
                 // `collect` moria y el servicio no se enteraba nunca de que la
@@ -289,6 +298,10 @@ class ServicioLlamadaFg : Service() {
         val b = NotificationCompat.Builder(this, Notificaciones.CANAL_LLAMADAS)
             .setSmallIcon(R.drawable.ic_notificacion)
             .setOngoing(true)
+            // Suena y emerge la PRIMERA vez; las actualizaciones (de "Llamando"
+            // a "En curso", de voz a video) cambian el texto en silencio. Sin
+            // esto, cada actualizacion era un aviso nuevo encima de la llamada.
+            .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(abrir)
             // El texto NO dice de que se habla, porque no se puede saber: la
@@ -333,5 +346,28 @@ class ServicioLlamadaFg : Service() {
         }
 
         return b.build()
+    }
+}
+
+/**
+ * Lo que la notificacion de la llamada y el tipo de primer plano dependen de
+ * la llamada, y nada mas.
+ *
+ * [EstadoLlamada] cambia todo el rato -silenciar, altavoz, camara, manos,
+ * gestos y estados de cada participante- y casi nada de eso se ve en la
+ * notificacion. Comparar por esta clave es lo que hace que apretar un boton
+ * en la llamada no vuelva a publicarla.
+ */
+data class ClaveAvisoLlamada(
+    val conQuien: String,
+    val fase: EstadoLlamada.Fase,
+    val saliente: Boolean,
+    val conVideo: Boolean,
+    val presentoYo: Boolean,
+) {
+    companion object {
+        fun de(e: EstadoLlamada?): ClaveAvisoLlamada? = e?.let {
+            ClaveAvisoLlamada(it.conQuien, it.fase, it.saliente, it.conVideo, it.presentoYo)
+        }
     }
 }

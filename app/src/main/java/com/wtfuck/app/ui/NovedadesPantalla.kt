@@ -99,6 +99,7 @@ object Novedades {
                 Cambio(TipoCambio.MEJORA, "En Actividad de la cuenta, generar tu código de recuperación y usarlo aparecen con su nombre y no como un texto técnico."),
                 Cambio(TipoCambio.ARREGLO, "Si cerrabas el aviso de versión nueva sin querer, no había forma de actualizar. Ahora Perfil › Buscar actualización abre el aviso para actualizar cuando hay una nueva (aunque antes hayas dicho \"Ahora no\"); si no hay nada, solo te dice que ya tienes la última."),
                 Cambio(TipoCambio.ARREGLO, "Si cancelas la confirmación de Android al instalar, el aviso te dice que la cancelaste y que puedes volver a pulsar Actualizar, en lugar de un mensaje técnico en inglés."),
+                Cambio(TipoCambio.ARREGLO, "En una llamada, cada botón (silenciar, altavoz, cámara, levantar la mano) volvía a sacar la notificación de \"Videollamada en curso\" encima de la pantalla, y la llamada se sentía pesada. Ahora la notificación aparece una vez y solo cambia cuando cambia la llamada."),
             ),
         ),
         NotasVersion(

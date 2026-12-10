@@ -283,6 +283,35 @@ class MotorWebRtc(
     /** Que ya se colgo. Ver [colgar]: liberar dos veces es una caida nativa. */
     private val colgado = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /**
+     * Una linea de estadisticas del video cada pocos segundos. Ver
+     * [DiagnosticoLlamada]: sin esto, un video congelado entre dos aparatos
+     * concretos no deja ningun rastro de por que.
+     *
+     * Solo en videollamadas, y un hilo demonio que se cancela al colgar.
+     */
+    private val candadoDiag = Any()
+
+    private val diagnostico: java.util.Timer? = if (!conVideo) null else
+        java.util.Timer("diag-llamada", true).also { t ->
+            t.schedule(object : java.util.TimerTask() {
+                override fun run() = synchronized(candadoDiag) {
+                    // Dentro del candado: `colgar` marca y luego toma este
+                    // mismo candado, asi que un `getStats` nunca empieza sobre
+                    // una conexion ya liberada (seria una caida nativa).
+                    if (colgado.get()) return@synchronized
+                    runCatching {
+                        pc.getStats { r ->
+                            if (colgado.get()) return@getStats
+                            val pares = r.statsMap.values.map { it.type to it.members }
+                            DiagnosticoLlamada.resumir(pares)?.let { Log.i(DiagnosticoLlamada.TAG, it) }
+                        }
+                    }
+                    Unit
+                }
+            }, DiagnosticoLlamada.CADA_MS, DiagnosticoLlamada.CADA_MS)
+        }
+
     private fun crearConexion(): PeerConnection {
         val servidores = buildList {
             // STUN publico de Google para descubrir la IP publica. No ve el
@@ -497,6 +526,7 @@ class MotorWebRtc(
         // nativa. Pasa mas facil de lo que parece: colgar a mano y una caida
         // de red pueden llegar a la vez desde hilos distintos.
         if (!colgado.compareAndSet(false, true)) return
+        synchronized(candadoDiag) { diagnostico?.cancel() }
 
         // Solo la conexion. Las pistas y los capturadores son de
         // [MediosLocales], que es de la llamada entera y no de este motor:
