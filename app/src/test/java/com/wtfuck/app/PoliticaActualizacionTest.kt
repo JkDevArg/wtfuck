@@ -2,7 +2,9 @@ package com.wtfuck.app
 
 import com.wtfuck.app.datos.PoliticaActualizacion.estaObsoleta
 import com.wtfuck.app.datos.PoliticaActualizacion.hayQueBajar
+import com.wtfuck.app.datos.PoliticaActualizacion.mensajeDeFallo
 import com.wtfuck.protocol.VersionResp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,5 +110,26 @@ class PoliticaActualizacionTest {
         // Si se mezclaran, un servidor con la URL mal puesta dejaria de avisar
         // a las apps obsoletas, que es justo cuando mas falta hace saberlo.
         assertTrue(estaObsoleta(v(9, url = "", sha = "", minima = 5), instalada = 4))
+    }
+
+    // ------------------------------------------------------------------
+    //  Cuando la instalación no termina
+    // ------------------------------------------------------------------
+
+    @Test fun cancelarElInstaladorNoSeMuestraComoUnFallo() {
+        // STATUS_FAILURE_ABORTED = 3: la persona tocó "Cancelar" en Android.
+        val m = mensajeDeFallo(3, "INSTALL_FAILED_ABORTED: User rejected permissions")
+        assertTrue(m.startsWith("Cancelaste"))
+        assertTrue("dice cómo reintentar", "Actualizar" in m)
+    }
+
+    @Test fun otroFalloConservaElTextoDelSistema() {
+        // STATUS_FAILURE_CONFLICT = 5: ese texto sí sirve para diagnosticar.
+        assertEquals("INSTALL_FAILED_CONFLICTING_PROVIDER", mensajeDeFallo(5, "INSTALL_FAILED_CONFLICTING_PROVIDER"))
+    }
+
+    @Test fun sinTextoDelSistemaHayUnoPorDefecto() {
+        assertEquals("No se pudo instalar.", mensajeDeFallo(1, null))
+        assertEquals("No se pudo instalar.", mensajeDeFallo(1, "  "))
     }
 }

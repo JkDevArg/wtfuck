@@ -97,6 +97,8 @@ object Novedades {
             cambios = listOf(
                 Cambio(TipoCambio.SEGURIDAD, "Mi cuenta › Actividad de la cuenta ahora muestra cuándo se abre una consola de administración con tu cuenta. Antes ese registro se perdía en el servidor y no llegaba a verse: si no fuiste tú, ahora lo notas."),
                 Cambio(TipoCambio.MEJORA, "En Actividad de la cuenta, generar tu código de recuperación y usarlo aparecen con su nombre y no como un texto técnico."),
+                Cambio(TipoCambio.ARREGLO, "Si cerrabas el aviso de versión nueva sin querer, no había forma de actualizar. Ahora Perfil › Buscar actualización abre el aviso para actualizar cuando hay una nueva (aunque antes hayas dicho \"Ahora no\"); si no hay nada, solo te dice que ya tienes la última."),
+                Cambio(TipoCambio.ARREGLO, "Si cancelas la confirmación de Android al instalar, el aviso te dice que la cancelaste y que puedes volver a pulsar Actualizar, en lugar de un mensaje técnico en inglés."),
             ),
         ),
         NotasVersion(

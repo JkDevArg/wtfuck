@@ -101,6 +101,16 @@ fun ActualizacionDialogo(v: VersionResp, onCerrar: () -> Unit) {
                     color = TextoTerciario,
                     style = MaterialTheme.typography.labelSmall,
                 )
+                // "Ahora no" silencia esta versión al arrancar; sin decir dónde
+                // recuperarla, quien la cerró sin querer se queda sin salida.
+                if (!obligatoria) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Si la dejas para luego, está en Perfil › Buscar actualización.",
+                        color = TextoTerciario,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
 
                 if (bajando) {
                     Spacer(Modifier.height(14.dp))

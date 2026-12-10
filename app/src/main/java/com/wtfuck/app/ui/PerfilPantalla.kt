@@ -161,6 +161,9 @@ fun PerfilPantalla(
     var confirmandoSalida by remember { mutableStateOf(false) }
     var buscandoVersion by remember { mutableStateOf(false) }
     var resultadoVersion by remember { mutableStateOf<String?>(null) }
+    // La versión que encontró el botón, para abrir el mismo diálogo que sale
+    // al arrancar. Sin esto el botón solo informaba y no dejaba actualizar.
+    var versionEncontrada by remember { mutableStateOf<com.wtfuck.protocol.VersionResp?>(null) }
     var eligiendoTema by remember { mutableStateOf(false) }
 
     // Cuantas advertencias tengo, y si soy staff. Las dos cosas cambian lo
@@ -580,6 +583,11 @@ fun PerfilPantalla(
                             resultadoVersion = null
                             ambito.launch {
                                 val v = app.actualizador.consultar(forzar = true)
+                                // Si hay una nueva, se abre el diálogo para
+                                // actualizar AUNQUE antes se haya dicho "ahora
+                                // no": quien pulsa el botón está pidiendo verla.
+                                // `consultar(forzar)` ya no mira lo descartado.
+                                versionEncontrada = v
                                 resultadoVersion = when {
                                     v != null -> "Hay una versión nueva: ${v.versionName}"
                                     // `consultar` devuelve null tanto si no hay
@@ -630,6 +638,8 @@ fun PerfilPantalla(
             Spacer(Modifier.height(pad.calculateBottomPadding()))
         }
     }
+
+    versionEncontrada?.let { ActualizacionDialogo(it) { versionEncontrada = null } }
 
     if (eligiendoTema) {
         AlertDialog(

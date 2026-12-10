@@ -258,8 +258,10 @@ class Actualizador(private val ctx: Context, private val api: ApiCliente) {
                         alTerminar(true, "Instalada.")
                     else -> alTerminar(
                         false,
-                        i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                            ?: "No se pudo instalar.",
+                        PoliticaActualizacion.mensajeDeFallo(
+                            i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1),
+                            i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+                        ),
                     )
                 }
             }
@@ -325,4 +327,18 @@ object PoliticaActualizacion {
      */
     fun estaObsoleta(v: VersionResp, instalada: Int): Boolean =
         v.minima > 0 && instalada < v.minima
+
+    /**
+     * Qué decir cuando la instalación no terminó.
+     *
+     * Cancelar el diálogo de Android (`STATUS_FAILURE_ABORTED`) no es un
+     * fallo: es alguien que tocó "Cancelar" sin querer, o que se lo pensó.
+     * Mostrarle el texto crudo del sistema —en inglés y con códigos— le hace
+     * creer que la actualización está rota, cuando basta con volver a pulsar.
+     */
+    fun mensajeDeFallo(estado: Int, delSistema: String?): String = when (estado) {
+        PackageInstaller.STATUS_FAILURE_ABORTED ->
+            "Cancelaste la instalación. Pulsa Actualizar para intentarlo otra vez."
+        else -> delSistema?.takeIf { it.isNotBlank() } ?: "No se pudo instalar."
+    }
 }
