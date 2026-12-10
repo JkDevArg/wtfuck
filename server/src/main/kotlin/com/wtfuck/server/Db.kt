@@ -102,6 +102,7 @@ object Db {
         62 to "/db/V62__opiniones.sql",
         63 to "/db/V63__clave_de_usuario.sql",
         64 to "/db/V64__origen_directa.sql",
+        65 to "/db/V65__evento_consola_emitida.sql",
     )
 
     /**

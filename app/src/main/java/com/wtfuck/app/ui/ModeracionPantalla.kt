@@ -351,5 +351,17 @@ private fun describir(tipo: String): Triple<ImageVector, Color, String> = when (
     "cuenta_restaurada" -> Triple(Icons.Filled.Block, Cian, "Tu cuenta fue restaurada")
     "staff_otorgado" -> Triple(Icons.Filled.Key, Cian, "Se te dio un rol de plataforma")
     "staff_retirado" -> Triple(Icons.Filled.Key, Slate, "Se te retiro el rol de plataforma")
+    // Las dos de recuperacion estaban en la restriccion desde la V43 y llegaban
+    // aqui, pero sin etiqueta: la pantalla mostraba el tipo crudo.
+    "recuperacion_fijada" -> Triple(Icons.Filled.Key, Cian, "Generaste un código de recuperación")
+    // Ambar y no coral: suele ser el dueno recuperando su cuenta en un telefono
+    // nuevo, pero si no fue el, es lo primero que tiene que ver.
+    "recuperacion_usada" -> Triple(Icons.Filled.Key, Ambar, "Se usó tu código de recuperación")
+    // Desde la V65. Ambar porque un acceso administrativo emitido con tu cuenta
+    // es justo lo que tienes que poder reconocer como tuyo o no.
+    "consola_emitida" -> Triple(Icons.Filled.Key, Ambar, "Se abrió una consola de administración")
+    // Un tipo que el servidor escriba y aqui falte cae al tipo crudo, no
+    // desaparece: feo pero visible. `pruebas/eventos-seguridad.mjs` vigila que
+    // la base los acepte; esta lista hay que tenerla al dia a mano.
     else -> Triple(Icons.Filled.Speed, Slate, tipo)
 }
