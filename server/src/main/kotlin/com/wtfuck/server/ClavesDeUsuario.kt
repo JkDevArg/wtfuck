@@ -114,10 +114,13 @@ object ClavesDeUsuario {
      * Lanza si [yo] necesita la clave de [destino] para abrirle un chat y no
      * la trae, o trae otra. Se llama dentro de la transaccion de
      * `crearDirecta`, ya pasada la privacidad. Ver el comentario del objeto.
+     *
+     * Devuelve `true` si paso PORQUE trajo la clave correcta: es el origen
+     * `clave` del chat (V64). `false` si no hacia falta.
      */
-    fun exigirParaAbrir(c: Connection, yo: UUID, destino: UUID, clave: String?) {
-        if (hashDe(c, destino, bloquear = false) == null) return
-        if (compartenDirecta(c, yo, destino)) return
+    fun exigirParaAbrir(c: Connection, yo: UUID, destino: UUID, clave: String?): Boolean {
+        if (hashDe(c, destino, bloquear = false) == null) return false
+        if (compartenDirecta(c, yo, destino)) return false
 
         if (clave.isNullOrBlank()) {
             throw ErrorNegocio(
@@ -129,7 +132,7 @@ object ClavesDeUsuario {
 
         // Ahora si, de a uno por destino. Se vuelve a leer CON el candado: la
         // lectura de arriba pudo ser anterior a un cambio o a que la quitara.
-        val hash = hashDe(c, destino, bloquear = true) ?: return
+        val hash = hashDe(c, destino, bloquear = true) ?: return false
 
         exigirQueQuedenIntentos(c, yo, destino)
 
@@ -139,7 +142,7 @@ object ClavesDeUsuario {
         val normal = ClaveUsuario.paraComparar(clave)
         // `verificarPassword` compara con `MessageDigest.isEqual`: tiempo
         // constante sobre el hash derivado.
-        if (normal != null && Cripto.verificarPassword(normal, hash)) return
+        if (normal != null && Cripto.verificarPassword(normal, hash)) return true
 
         if (normal != null) anotarFallo(yo, destino)
         throw ErrorNegocio(403, "Esa no es su clave de usuario.", ClaveUsuario.ERROR_INCORRECTA)

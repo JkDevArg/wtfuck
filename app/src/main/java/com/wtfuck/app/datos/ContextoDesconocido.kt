@@ -46,6 +46,11 @@ data class ContextoDesconocido(
      * y llega despues: la tarjeta sale primero con lo local.
      */
     val antiguedad: String? = null,
+    /**
+     * Como llego a ti (`OrigenDirecta` del protocolo), comprobado por el
+     * servidor al abrir el chat. Null si el chat es anterior a V64 o sin red.
+     */
+    val origen: String? = null,
 )
 
 /** Un contacto tuyo con nombre o usuario parecido al de quien te escribe. */
@@ -78,6 +83,19 @@ object TarjetaContexto {
         com.wtfuck.protocol.Antiguedad.SEMANAS -> "Su cuenta tiene menos de un mes." to Nivel.CUIDADO
         com.wtfuck.protocol.Antiguedad.MESES -> "Su cuenta tiene menos de un año." to Nivel.NORMAL
         com.wtfuck.protocol.Antiguedad.ANIOS -> "Su cuenta tiene más de un año." to Nivel.NORMAL
+        else -> null
+    }
+
+    /**
+     * La linea de como llego a ti, o null. Ninguno es en si una alarma: el
+     * dato sirve para contrastar con lo que dice. "Soy tu compañero del
+     * grupo" y el origen dice que no comparten ninguno, por ejemplo.
+     */
+    fun textoOrigen(origen: String?): String? = when (origen) {
+        com.wtfuck.protocol.OrigenDirecta.ENLACE -> "Te escribió con tu enlace o tu QR de contacto."
+        com.wtfuck.protocol.OrigenDirecta.CLAVE -> "Conocía tu clave de usuario."
+        com.wtfuck.protocol.OrigenDirecta.GRUPO -> "Te encontró por un grupo que comparten."
+        com.wtfuck.protocol.OrigenDirecta.USUARIO -> "Llegó con tu @usuario: lo buscó o alguien se lo pasó."
         else -> null
     }
 

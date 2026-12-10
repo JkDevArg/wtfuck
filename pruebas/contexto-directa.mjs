@@ -7,6 +7,8 @@
 //  2. Solo participantes: un tercero no lo puede pedir.
 //  3. Solo un tramo grueso, nunca la fecha: la respuesta no trae nada mas.
 //  4. Que los tramos salgan bien (dias, semanas, meses, años).
+//  5. Como llego (V64): enlace, clave, grupo o @usuario, comprobado por el
+//     servidor, y contado SOLO a quien recibio el chat.
 //
 // Necesita docker (`wtfuck_db`) para vaciar el cupo de altas y envejecer una
 // cuenta a mano. `WTFUCK_DB_NOMBRE` cambia la base (por defecto `wtfuck`).
@@ -70,9 +72,12 @@ ck('el extraño me escribe', e.s >= 200 && e.s < 300, e.txt);
 
 r = await contexto(conv, yo.t);
 ck('cuenta recien creada: dias', r.b?.antiguedad === 'dias', r.txt);
-ck('solo el tramo, sin fechas', r.s === 200 && Object.keys(r.b ?? {}).join() === 'antiguedad', r.txt);
+ck('solo tramo y origen, sin fechas', r.s === 200 && Object.keys(r.b ?? {}).every((k) => k === 'antiguedad' || k === 'origen')
+  && !/\d{4}-\d{2}|\d{10,}/.test(r.txt), r.txt);
+ck('origen: tenia mi @usuario', r.b?.origen === 'usuario', r.txt);
 r = await contexto(conv, extrano.t);
 ck('el extraño sigue sin saber nada de mi (yo no escribi)', r.b?.antiguedad == null, r.txt);
+ck('a quien abrio el chat no se le cuenta el origen', r.b?.origen == null, r.txt);
 
 envejecer(extrano, 10);
 r = await contexto(conv, yo.t);
@@ -88,6 +93,39 @@ r = await contexto(conv, tercero.t);
 ck('un tercero no lo puede pedir', r.s === 403 || r.s === 404, `${r.s} ${r.txt}`);
 r = await contexto(randomUUID(), yo.t);
 ck('un chat que no existe no responde datos', r.s === 403 || r.s === 404, `${r.s} ${r.txt}`);
+
+console.log('Como llego (V64)');
+// Con mi enlace de contacto.
+const conEnlace = await reg('ctxd');
+const enlace = await call('POST', '/v1/perfil/enlace', yo.t);
+ck('tengo un enlace de contacto', enlace.s === 200 && enlace.b?.codigo, enlace.txt);
+const dE = await call('POST', '/v1/conversaciones/directa', conEnlace.t, { usernameDestino: yo.user, enlace: enlace.b.codigo });
+r = await contexto(dE.b?.id, yo.t);
+ck('origen: mi enlace', r.b?.origen === 'enlace', r.txt);
+
+// Con mi clave de usuario (otra persona, para que no comparta chat con nadie).
+const conClave = await reg('ctxf');
+const fijada = await call('PUT', '/v1/perfil/clave-usuario', conClave.t, { clave: 'k7q2' });
+ck('activa su clave de usuario', fijada.s === 200, fijada.txt);
+const dC = await call('POST', '/v1/conversaciones/directa', extrano.t, { usernameDestino: conClave.user, clave: 'K7Q2' });
+ck('abre con la clave', dC.s === 200, dC.txt);
+r = await contexto(dC.b?.id, conClave.t);
+ck('origen: conocia la clave', r.b?.origen === 'clave', r.txt);
+
+// Compartiendo un grupo.
+const delGrupo = await reg('ctxe');
+const g = await call('POST', '/v1/conversaciones/grupo', tercero.t, { nombre: 'ctx ' + S, usernames: [yo.user, delGrupo.user], duracionMs: 0 });
+ck('un grupo con los tres', g.s === 200, g.txt);
+const dG = await call('POST', '/v1/conversaciones/directa', delGrupo.t, { usernameDestino: yo.user });
+r = await contexto(dG.b?.id, yo.t);
+ck('origen: comparten un grupo', r.b?.origen === 'grupo', r.txt);
+r = await contexto(dG.b?.id, delGrupo.t);
+ck('y a quien lo abrio, nada', r.b?.origen == null, r.txt);
+
+// Reabrir el mismo chat con el enlace no reescribe como empezo.
+const dE2 = await call('POST', '/v1/conversaciones/directa', delGrupo.t, { usernameDestino: yo.user, enlace: enlace.b.codigo });
+r = await contexto(dE2.b?.id, yo.t);
+ck('reabrir no cambia el origen', dE2.b?.id === dG.b?.id && r.b?.origen === 'grupo', r.txt);
 
 console.log(`\n${ok} pasan, ${fail} fallan`);
 process.exit(fail ? 1 : 0);

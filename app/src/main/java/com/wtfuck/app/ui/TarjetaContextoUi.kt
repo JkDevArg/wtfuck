@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
@@ -78,6 +79,8 @@ fun TarjetaContextoUi(
         }
 
         Linea(Icons.Filled.Groups, TextoSecundario, textoGrupos(c.gruposEnComun))
+
+        TarjetaContexto.textoOrigen(c.origen)?.let { Linea(Icons.Filled.Link, TextoSecundario, it) }
 
         TarjetaContexto.textoAntiguedad(c.antiguedad)?.let { (texto, nivel) ->
             Linea(

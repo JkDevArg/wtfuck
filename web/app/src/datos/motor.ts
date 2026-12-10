@@ -648,9 +648,13 @@ export const MOTIVOS_DENUNCIA: [string, string][] = [
 export const denunciarPersona = (username: string, motivo: string, detalle: string) =>
   pedir<unknown>('POST', '/v1/moderacion/denuncias', { tipo: 'usuario', objetivoUsuario: username, motivo, detalle });
 
-/** Tramo de antigüedad de la cuenta del otro en una directa, o null (solo si ya te escribió). */
-export const antiguedadEnDirecta = (conversacionId: string) =>
-  pedir<{ antiguedad?: string | null }>('GET', `/v1/conversaciones/${conversacionId}/contexto`).then((r) => r.antiguedad ?? null);
+/**
+ * Lo que solo sabe el servidor de una directa: el tramo de antigüedad del otro
+ * (solo si ya te escribió) y cómo llegó a ti (solo si él abrió el chat).
+ */
+export const contextoDelServidor = (conversacionId: string) =>
+  pedir<{ antiguedad?: string | null; origen?: string | null }>('GET', `/v1/conversaciones/${conversacionId}/contexto`)
+    .then((r) => ({ antiguedad: r.antiguedad ?? null, origen: r.origen ?? null }));
 
 /** Si este navegador es el único aparato de la cuenta (la cuenta nació en la web). */
 export async function soyElUnicoAparato(): Promise<boolean> {

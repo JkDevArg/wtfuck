@@ -356,7 +356,37 @@ data class DecidirSolicitudReq(val aceptar: Boolean)
 @Serializable
 data class ContextoDirecta(
     val antiguedad: String? = null,
+    /**
+     * Como llego a ti quien abrio este chat: uno de [OrigenDirecta]. Solo se
+     * lo cuenta a quien lo RECIBIO (a quien lo abrio no le dice nada que no
+     * sepa), y null en chats anteriores a V64.
+     */
+    val origen: String? = null,
 )
+
+/**
+ * Como se abrio un chat directo, segun lo que el SERVIDOR pudo comprobar en
+ * ese momento. No se le pregunta al cliente: lo escribiria el mismo que te
+ * quiere engañar.
+ */
+object OrigenDirecta {
+    /** Con tu enlace o tu QR de contacto: tu lo repartiste. */
+    const val ENLACE = "enlace"
+    /** Escribio bien tu clave de usuario. */
+    const val CLAVE = "clave"
+    /** Compartian un grupo cuando abrio el chat. */
+    const val GRUPO = "grupo"
+    /** Ninguna de las anteriores: tenia tu @usuario (buscador, o alguien se lo paso). */
+    const val USUARIO = "usuario"
+
+    /** Lo que comprobo el servidor, de mas a menos fuerte. */
+    fun de(porEnlace: Boolean, conClave: Boolean, compartenGrupo: Boolean): String = when {
+        porEnlace -> ENLACE
+        conClave -> CLAVE
+        compartenGrupo -> GRUPO
+        else -> USUARIO
+    }
+}
 
 /** Los tramos de [ContextoDirecta.antiguedad]. */
 object Antiguedad {

@@ -2356,8 +2356,9 @@ class Repositorio(
      * sin red o si el servidor no lo da. Aparte de [contextoDesconocido] para
      * que la tarjeta salga al instante con lo local y esto se sume despues.
      */
-    suspend fun antiguedadEnDirecta(convId: String): String? =
-        runCatching { api.contextoDirecta(convId).antiguedad }.getOrNull()
+    /** Lo que solo sabe el servidor (antiguedad y como llego), o null sin red. */
+    suspend fun contextoDelServidor(convId: String): com.wtfuck.protocol.ContextoDirecta? =
+        runCatching { api.contextoDirecta(convId) }.getOrNull()
 
     /** Si alguien esta en mi libreta local. Ante un fallo de la base, se asume que si. */
     suspend fun esContacto(username: String): Boolean =

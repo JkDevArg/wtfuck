@@ -436,11 +436,11 @@ private fun ChatAbierto(
     LaunchedEffect(conversacionId, leEscribi, refrescarContexto) {
         val local = app.repo.contextoDesconocido(conversacionId)
         tarjeta = local
-        // La antiguedad viene del servidor y llega despues: la tarjeta no la
-        // espera para salir.
+        // La antiguedad y el origen vienen del servidor y llegan despues: la
+        // tarjeta no los espera para salir.
         if (local != null) {
-            app.repo.antiguedadEnDirecta(conversacionId)?.let { a ->
-                tarjeta = tarjeta?.copy(antiguedad = a)
+            app.repo.contextoDelServidor(conversacionId)?.let { s ->
+                tarjeta = tarjeta?.copy(antiguedad = s.antiguedad, origen = s.origen)
             }
         }
     }

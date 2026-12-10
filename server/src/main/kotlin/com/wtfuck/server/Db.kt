@@ -101,6 +101,7 @@ object Db {
         61 to "/db/V61__canal_oficial.sql",
         62 to "/db/V62__opiniones.sql",
         63 to "/db/V63__clave_de_usuario.sql",
+        64 to "/db/V64__origen_directa.sql",
     )
 
     /**

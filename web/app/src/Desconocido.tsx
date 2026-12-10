@@ -3,18 +3,18 @@
 // lógica (sin red y probada) vive en datos/contexto.ts.
 import { useEffect, useMemo, useState } from 'react';
 import {
-  agregarContacto, antiguedadEnDirecta, bloquear, denunciarPersona, misContactos, MOTIVOS_DENUNCIA,
+  agregarContacto, bloquear, contextoDelServidor, denunciarPersona, misContactos, MOTIVOS_DENUNCIA,
   type Conversacion, type ContactoServidor, type Mensaje,
 } from './datos/motor';
 import {
   alertaEstafasActiva, contactoParecido, esDeConfianza, gruposEnComun, marcarDeConfianza, MOTIVOS, mostrarTarjeta,
-  revisarEstafa, textoAntiguedad, textoGrupos, type ContactoBasico, type Motivo,
+  revisarEstafa, textoAntiguedad, textoGrupos, textoOrigen, type ContactoBasico, type Motivo,
 } from './datos/contexto';
 
 export interface Desconocido {
   username: string;
   /** La tarjeta, si toca mostrarla. */
-  tarjeta: null | { grupos: string[]; pareceA: ContactoBasico | null; antiguedad: string | null };
+  tarjeta: null | { grupos: string[]; pareceA: ContactoBasico | null; antiguedad: string | null; origen: string | null };
   /** Motivos de la alerta de estafas; vacío si no hay alerta. */
   motivos: Motivo[];
   agregar: () => Promise<void>;
@@ -31,6 +31,7 @@ export function usarDesconocido(c: Conversacion, mensajes: Mensaje[], todas: Con
   const username = c.nombre.toLowerCase();
   const [contactos, setContactos] = useState<ContactoServidor[] | null>(null);
   const [antiguedad, setAntiguedad] = useState<string | null>(null);
+  const [origen, setOrigen] = useState<string | null>(null);
   const [confiado, setConfiado] = useState(() => esDeConfianza(c.id));
   const [vuelta, setVuelta] = useState(0);
 
@@ -38,6 +39,7 @@ export function usarDesconocido(c: Conversacion, mensajes: Mensaje[], todas: Con
     setConfiado(esDeConfianza(c.id));
     setContactos(null);
     setAntiguedad(null);
+    setOrigen(null);
     if (!esDirecta) return;
     let vivo = true;
     misContactos().then((l) => { if (vivo) setContactos(l); }).catch(() => undefined);
@@ -50,12 +52,12 @@ export function usarDesconocido(c: Conversacion, mensajes: Mensaje[], todas: Con
   const esContacto = contactos === null || contactos.some((k) => k.username.toLowerCase() === username);
   const verTarjeta = mostrarTarjeta(esDirecta, esContacto, leEscribi);
 
-  // La antigüedad la da el servidor solo de quien ya te escribió en este chat:
-  // se pide cuando eso pasa, no antes.
+  // Del servidor: cómo llegó (si él abrió el chat) y la antigüedad (solo de
+  // quien ya te escribió). Se vuelve a pedir cuando llega su primer mensaje.
   useEffect(() => {
-    if (!verTarjeta || !meEscribio) return;
+    if (!verTarjeta) return;
     let vivo = true;
-    antiguedadEnDirecta(c.id).then((a) => { if (vivo) setAntiguedad(a); }).catch(() => undefined);
+    contextoDelServidor(c.id).then((s) => { if (vivo) { setAntiguedad(s.antiguedad); setOrigen(s.origen); } }).catch(() => undefined);
     return () => { vivo = false; };
   }, [c.id, verTarjeta, meEscribio]);
 
@@ -79,7 +81,7 @@ export function usarDesconocido(c: Conversacion, mensajes: Mensaje[], todas: Con
   if (!esDirecta || esContacto) return null;
   return {
     username,
-    tarjeta: verTarjeta ? { grupos, pareceA, antiguedad } : null,
+    tarjeta: verTarjeta ? { grupos, pareceA, antiguedad, origen } : null,
     motivos,
     agregar: async () => { await agregarContacto(username); setVuelta((v) => v + 1); },
     deConfianza: () => { marcarDeConfianza(c.id); setConfiado(true); },
@@ -100,12 +102,14 @@ export function TarjetaContexto({ d, onBloquear, onDenunciar, onError }: {
 }) {
   const [agregando, setAgregando] = useState(false);
   if (!d.tarjeta) return null;
-  const { grupos, pareceA, antiguedad } = d.tarjeta;
+  const { grupos, pareceA, antiguedad, origen } = d.tarjeta;
   const edad = textoAntiguedad(antiguedad);
+  const llego = textoOrigen(origen);
   return (
     <section className="tarjeta-contexto" aria-label="Sobre esta persona">
       <h3><Escudo /> @{d.username} no está en tus contactos</h3>
       <p className={grupos.length ? '' : 'tenue'}>{textoGrupos(grupos)}</p>
+      {llego && <p className="tenue">{llego}</p>}
       {edad && <p className={`edad ${edad.nivel}`}>{edad.texto}</p>}
       {pareceA && (
         <p className="parecido" role="alert">

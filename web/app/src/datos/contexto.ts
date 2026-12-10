@@ -30,6 +30,17 @@ export type Nivel = 'normal' | 'cuidado' | 'alerta';
 /** Tramos de antigüedad del protocolo (`Antiguedad` en protocol/Api.kt). */
 export const Antiguedad = { DIAS: 'dias', SEMANAS: 'semanas', MESES: 'meses', ANIOS: 'anios' } as const;
 
+/** Cómo llegó a ti (`OrigenDirecta` del protocolo), comprobado por el servidor. */
+export function textoOrigen(origen: string | null | undefined): string | null {
+  switch (origen) {
+    case 'enlace': return 'Te escribió con tu enlace o tu QR de contacto.';
+    case 'clave': return 'Conocía tu clave de usuario.';
+    case 'grupo': return 'Te encontró por un grupo que comparten.';
+    case 'usuario': return 'Llegó con tu @usuario: lo buscó o alguien se lo pasó.';
+    default: return null;
+  }
+}
+
 /** Si mostrar la tarjeta: chat directo con alguien que no está en tus contactos y a quien nunca le escribiste. */
 export function mostrarTarjeta(esDirecta: boolean, esContacto: boolean, leEscribiAlgunaVez: boolean): boolean {
   return esDirecta && !esContacto && !leEscribiAlgunaVez;

@@ -95,6 +95,21 @@ class TarjetaContextoTest {
     }
 
     @Test
+    fun `como llego`() {
+        assertEquals("Te escribió con tu enlace o tu QR de contacto.", TarjetaContexto.textoOrigen("enlace"))
+        assertEquals("Conocía tu clave de usuario.", TarjetaContexto.textoOrigen("clave"))
+        assertEquals("Te encontró por un grupo que comparten.", TarjetaContexto.textoOrigen("grupo"))
+        assertEquals("Llegó con tu @usuario: lo buscó o alguien se lo pasó.", TarjetaContexto.textoOrigen("usuario"))
+        assertNull(TarjetaContexto.textoOrigen(null))
+        assertNull(TarjetaContexto.textoOrigen("otro"))
+        // El servidor decide en este orden: lo mas fuerte que pudo comprobar.
+        assertEquals("enlace", com.wtfuck.protocol.OrigenDirecta.de(porEnlace = true, conClave = true, compartenGrupo = true))
+        assertEquals("clave", com.wtfuck.protocol.OrigenDirecta.de(porEnlace = false, conClave = true, compartenGrupo = true))
+        assertEquals("grupo", com.wtfuck.protocol.OrigenDirecta.de(porEnlace = false, conClave = false, compartenGrupo = true))
+        assertEquals("usuario", com.wtfuck.protocol.OrigenDirecta.de(porEnlace = false, conClave = false, compartenGrupo = false))
+    }
+
+    @Test
     fun `tramos del protocolo`() {
         val dia = 24L * 60 * 60 * 1000
         assertEquals("dias", com.wtfuck.protocol.Antiguedad.tramo(0))

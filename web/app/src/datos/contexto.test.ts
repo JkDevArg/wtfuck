@@ -1,7 +1,7 @@
 // Los mismos casos que app/src/test/.../TarjetaContextoTest.kt y AlertaEstafaTest.kt.
 import { describe, expect, test } from 'vitest';
 import {
-  contactoParecido, gruposEnComun, mostrarTarjeta, revisarEstafa, textoAntiguedad, textoGrupos, type ContactoBasico,
+  contactoParecido, gruposEnComun, mostrarTarjeta, revisarEstafa, textoAntiguedad, textoGrupos, textoOrigen, type ContactoBasico,
 } from './contexto';
 
 const contactos: ContactoBasico[] = [
@@ -56,6 +56,11 @@ describe('Tarjeta de contexto, igual que la app', () => {
     expect(textoAntiguedad('anios')?.nivel).toBe('normal');
     expect(textoAntiguedad(null)).toBeNull();
     expect(textoAntiguedad('algo-nuevo')).toBeNull();
+    expect(textoOrigen('enlace')).toBe('Te escribió con tu enlace o tu QR de contacto.');
+    expect(textoOrigen('clave')).toBe('Conocía tu clave de usuario.');
+    expect(textoOrigen('grupo')).toBe('Te encontró por un grupo que comparten.');
+    expect(textoOrigen('usuario')).toBe('Llegó con tu @usuario: lo buscó o alguien se lo pasó.');
+    expect(textoOrigen(null)).toBeNull();
   });
 });
 

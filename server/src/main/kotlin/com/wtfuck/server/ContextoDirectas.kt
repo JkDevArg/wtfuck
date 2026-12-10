@@ -20,14 +20,24 @@ import java.util.UUID
  *
  * La tarjeta solo necesita "es de esta semana". La fecha exacta no ayuda a
  * decidir si contestar y si ayuda a cruzar una cuenta con otros datos.
+ *
+ * ## Como llego (V64)
+ *
+ * [ContextoDirecta.origen] se le dice solo a quien NO abrio el chat: es la
+ * respuesta a "¿y este como me encontro?". A quien lo abrio no le cuenta nada
+ * que no sepa, y devolverselo no le sirve a nadie.
  */
 object ContextoDirectas {
 
     fun de(yo: Auth, convId: UUID): ContextoDirecta = Db.query { c ->
         Autz.exigir(c, yo.usuarioId, convId, Permisos.MIEMBRO_VER)
-        val tipo = c.prepareStatement("SELECT tipo FROM conversacion WHERE id = ?").use { st ->
+        val (tipo, creador, origen) = c.prepareStatement(
+            "SELECT tipo, creador_id, origen FROM conversacion WHERE id = ?"
+        ).use { st ->
             st.setObject(1, convId)
-            st.executeQuery().use { rs -> rs.primero { it.getString(1) } }
+            st.executeQuery().use { rs ->
+                rs.primero { Triple(it.getString(1), it.getObject(2, UUID::class.java), it.getString(3)) }
+            }
         } ?: throw ErrorNegocio(404, "Esa conversacion no existe.")
         if (tipo != "directa") throw ErrorNegocio(400, "Solo hay contexto para chats directos.")
 
@@ -48,6 +58,9 @@ object ContextoDirectas {
             st.setObject(2, yo.usuarioId)
             st.executeQuery().use { rs -> rs.primero { it.getLong(1) } }
         }
-        ContextoDirecta(antiguedad = edadMs?.let { Antiguedad.tramo(it) })
+        ContextoDirecta(
+            antiguedad = edadMs?.let { Antiguedad.tramo(it) },
+            origen = origen?.takeIf { creador != null && creador != yo.usuarioId },
+        )
     }
 }

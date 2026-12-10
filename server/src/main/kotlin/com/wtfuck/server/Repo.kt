@@ -1216,7 +1216,7 @@ object Repo {
         // pasar: asi "hace falta la clave" solo aparece donde hoy se abriria
         // el chat, y no cuenta nada de la privacidad de nadie. El enlace la
         // salta por lo mismo que salta las solicitudes. Ver `ClavesDeUsuario`.
-        if (!porEnlace) ClavesDeUsuario.exigirParaAbrir(c, yo.usuarioId, otroId, clave)
+        val conClave = !porEnlace && ClavesDeUsuario.exigirParaAbrir(c, yo.usuarioId, otroId, clave)
 
         val esSolicitud = !puedeEscribirDirecto
 
@@ -1235,9 +1235,12 @@ object Repo {
             st.executeQuery().use { rs -> rs.primero { it.getObject(1, UUID::class.java) } }
         }
         val convId = existente ?: run {
+            // Como llego: lo que se comprobo aqui mismo, no lo que diga el
+            // cliente. Ver `OrigenDirecta` y V64.
+            val origen = OrigenDirecta.de(porEnlace, conClave, compartenGrupo(c, yo.usuarioId, otroId))
             val id = c.prepareStatement(
-                """INSERT INTO conversacion (tipo, creador_id, clave_directa, solicitud_de, expira_en)
-                   VALUES ('directa', ?, ?, ?, ?) RETURNING id"""
+                """INSERT INTO conversacion (tipo, creador_id, clave_directa, solicitud_de, expira_en, origen)
+                   VALUES ('directa', ?, ?, ?, ?, ?) RETURNING id"""
             ).use { st ->
                 st.setObject(1, yo.usuarioId)
                 st.setString(2, claveFinal)
@@ -1245,6 +1248,7 @@ object Repo {
                 // quien la recibe decide.
                 if (esSolicitud) st.setObject(3, yo.usuarioId) else st.setNull(3, java.sql.Types.OTHER)
                 ponerVencimiento(st, 4, duracionMs)
+                st.setString(5, origen)
                 st.executeQuery().use { it.next(); it.getObject(1, UUID::class.java) }
             }
             agregarParticipantes(c, id, listOf(yo.usuarioId, UUID.fromString(otro.usuarioId)), "miembro")
@@ -1257,6 +1261,21 @@ object Repo {
             expiraEn = if (temporal) System.currentTimeMillis() + duracionMs else 0,
         )
     }
+
+    /** Si los dos siguen en algun grupo (no canal) en comun. */
+    private fun compartenGrupo(c: Connection, a: UUID, b: UUID): Boolean =
+        c.prepareStatement(
+            """SELECT 1
+               FROM participante p1
+                 JOIN conversacion cv ON cv.id = p1.conversacion_id AND cv.tipo = 'grupo'
+                 JOIN participante p2 ON p2.conversacion_id = p1.conversacion_id
+               WHERE p1.usuario_id = ? AND p2.usuario_id = ?
+                 AND p1.salido_en IS NULL AND p2.salido_en IS NULL
+               LIMIT 1"""
+        ).use { st ->
+            st.setObject(1, a); st.setObject(2, b)
+            st.executeQuery().use { it.next() }
+        }
 
     /**
      * Pone la fecha de vencimiento, o NULL.
